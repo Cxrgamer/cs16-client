@@ -37,31 +37,21 @@ final class TouchSettings {
         }
     }
 
-    // Hints: sensitivity/gyro/joy_gyro from a Xash3D FWGS config.cfg, touch_yaw/pitch from touch.cfg.
+    // Hints are the engine defaults (in_touch.c / in_gyro.c). `gyro_*` is the phone's built-in gyroscope.
     static final Cvar[] SENSITIVITY = {
-            new Cvar("sensitivity", "7", false),
-            new Cvar("touch_yaw", "50", false),
-            new Cvar("touch_pitch", "50", false),
+            new Cvar("sensitivity", "", false),
+            new Cvar("touch_yaw", "120", false),
+            new Cvar("touch_pitch", "90", false),
     };
 
     static final Cvar[] GYRO = {
             new Cvar("gyro_enable", "", true),
-            new Cvar("gyro_pitch", "0.8", false),
-            new Cvar("gyro_yaw", "0.9", false),
-            new Cvar("gyro_roll", "0", false),
-            new Cvar("gyro_pitch_deadzone", "0", false),
-            new Cvar("gyro_yaw_deadzone", "0", false),
+            new Cvar("gyro_pitch", "1.0", false),
+            new Cvar("gyro_yaw", "1.0", false),
+            new Cvar("gyro_roll", "0.0", false),
+            new Cvar("gyro_pitch_deadzone", "0.5", false),
+            new Cvar("gyro_yaw_deadzone", "0.5", false),
             new Cvar("gyro_roll_deadzone", "0.5", false),
-    };
-
-    static final Cvar[] JOY_GYRO = {
-            new Cvar("joy_gyro_enable", "", true),
-            new Cvar("joy_gyro_pitch", "1.0", false),
-            new Cvar("joy_gyro_yaw", "1.0", false),
-            new Cvar("joy_gyro_roll", "0.0", false),
-            new Cvar("joy_gyro_pitch_deadzone", "0.5", false),
-            new Cvar("joy_gyro_yaw_deadzone", "0.5", false),
-            new Cvar("joy_gyro_roll_deadzone", "0.5", false),
     };
 
     private static final Pattern FLOAT = Pattern.compile("-?(\\d+(\\.\\d*)?|\\.\\d+)");
@@ -71,7 +61,7 @@ final class TouchSettings {
     }
 
     static Cvar[][] groups() {
-        return new Cvar[][]{SENSITIVITY, GYRO, JOY_GYRO};
+        return new Cvar[][]{SENSITIVITY, GYRO};
     }
 
     static SharedPreferences prefs(Context ctx) {
@@ -102,6 +92,49 @@ final class TouchSettings {
 
     static File configFile(String gamedir) {
         return new File(EngineLauncher.getXashDir(), gamedir + "/config.cfg");
+    }
+
+    /** Resolves a path like touch_profiles/x.cfg inside the game dir; null if it looks unsafe. */
+    static File profileFile(String gamedir, String rel) {
+        if (rel == null || rel.isEmpty() || rel.startsWith("/") || rel.contains("..")) {
+            return null;
+        }
+        return new File(EngineLauncher.getXashDir(), gamedir + "/" + rel);
+    }
+
+    /** Profile the engine will load: touch_config_file from config.cfg, default touch.cfg. */
+    static String activeProfile(String gamedir) {
+        Map<String, String> cfg = parseConfig(configFile(gamedir));
+        String v = cfg == null ? null : cfg.get("touch_config_file");
+        return v == null || v.isEmpty() ? "touch.cfg" : v;
+    }
+
+    /**
+     * The engine runs the touch profile after config.cfg, userconfig.d and the command line,
+     * and the profile stores touch_pitch / touch_yaw, so those two must be changed inside the
+     * profile itself. When the profile does not exist the engine builds its default layout and
+     * keeps the cvars set earlier, so userconfig.d is enough.
+     */
+    static void applyToProfile(Context ctx, String gamedir) {
+        Map<String, String> vals = collect(ctx);
+        Map<String, String> touch = new LinkedHashMap<>();
+        for (String k : new String[]{"touch_yaw", "touch_pitch"}) {
+            if (vals.containsKey(k)) {
+                touch.put(k, vals.get(k));
+            }
+        }
+        if (touch.isEmpty() || !EngineLauncher.hasStorageAccess(ctx)) {
+            return;
+        }
+        File profile = profileFile(gamedir, activeProfile(gamedir));
+        if (profile == null || !profile.isFile()) {
+            return;
+        }
+        try {
+            CfgFile.patchCvars(profile, touch, true);
+        } catch (IOException | RuntimeException e) {
+            CfgFile.logError("applyToProfile failed", e);
+        }
     }
 
     /** Reads `name "value"` lines from a Xash3D config.cfg, or null if unreadable. */
@@ -152,6 +185,7 @@ final class TouchSettings {
                     w.write(e.getKey() + " \"" + e.getValue() + "\"\n");
                 }
             }
+            applyToProfile(ctx, gamedir);
             return true;
         } catch (IOException | RuntimeException e) {
             Log.w(EngineLauncher.TAG, "writeCfg failed", e);

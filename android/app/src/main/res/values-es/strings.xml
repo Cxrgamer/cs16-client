@@ -13,14 +13,14 @@
     <string name="not_applied">No se aplicaron los valores del editor táctil: hace falta acceso al almacenamiento</string>
 
     <string name="touch_title">Editor táctil</string>
-    <string name="touch_intro">Sensibilidad y gyro. Los campos vacíos se dejan como los tiene el juego; los que llenes se aplican cada vez que inicias.</string>
+    <string name="touch_intro">Sensibilidad y gyro integrado del teléfono. Los campos vacíos se dejan como los tiene el juego; los que llenes se aplican cada vez que inicias. touch_yaw y touch_pitch se escriben en el perfil táctil activo.</string>
     <string name="grp_sens">Sensibilidad</string>
-    <string name="grp_gyro">Gyro</string>
-    <string name="grp_joygyro">Gyro del mando (joy_gyro)</string>
+    <string name="grp_gyro">Gyro (sensor integrado, gyro_*)</string>
     <string name="unchanged">sin cambios</string>
     <string name="val_off">0 (apagado)</string>
     <string name="val_on">1 (encendido)</string>
-    <string name="hint_e_g">ej. %1$s</string>
+    <string name="hint_default">por defecto %1$s</string>
+    <string name="hint_number">número</string>
     <string name="btn_load">Cargar desde config.cfg</string>
     <string name="btn_clear">Limpiar todo</string>
     <string name="btn_save">Guardar</string>
@@ -32,4 +32,34 @@
     <string name="loaded">Se cargaron %1$d valores</string>
     <string name="err_value">Escribe un número</string>
     <string name="err_notfound">No se encontró config.cfg: %1$s</string>
+
+    <string name="btn_buttons_editor">Editor de botones</string>
+    <string name="tb_title">Editor de botones</string>
+    <string name="tb_hint_drag">Arrastra un botón para moverlo y la esquina naranja para cambiar su tamaño.</string>
+    <string name="tb_profile">Perfil…</string>
+    <string name="tb_new">Nuevo</string>
+    <string name="tb_activate">Usar como activo</string>
+    <string name="tb_select">Elegir botón…</string>
+    <string name="tb_add">Añadir</string>
+    <string name="tb_copy">Copiar</string>
+    <string name="tb_delete">Borrar</string>
+    <string name="tb_name">Nombre</string>
+    <string name="tb_command">Comando (ej. +jump)</string>
+    <string name="tb_texture">Icono (ej. gfx/touch/jump)</string>
+    <string name="tb_tmpl_engine">Diseño por defecto del motor</string>
+    <string name="tb_tmpl_analog">Preset analógico</string>
+    <string name="tb_tmpl_copy">Copia del perfil abierto</string>
+    <string name="tb_name_title">Nombre del perfil</string>
+    <string name="tb_name_hint">ej. mio</string>
+    <string name="tb_exists">Ese perfil ya existe</string>
+    <string name="tb_none">Aún no hay perfiles en touch_profiles. Usa Nuevo.</string>
+    <string name="tb_save_first">Guarda o descarta los cambios primero</string>
+    <string name="tb_unsaved">¿Guardar los cambios?</string>
+    <string name="tb_discard">Descartar</string>
+    <string name="tb_delete_q">¿Borrar \"%1$s\"?</string>
+    <string name="tb_saved">Guardado: %1$s</string>
+    <string name="tb_activated">Perfil activo: %1$s</string>
+    <string name="tb_save_failed">No se pudo escribir el archivo (¿acceso al almacenamiento?)</string>
+    <string name="tb_open_failed">No se pudo leer %1$s</string>
+    <string name="tb_no_profile">El perfil \"%1$s\" no existe, así que el motor usa su diseño por defecto integrado. Usa Nuevo para crear una copia editable.</string>
 </resources>

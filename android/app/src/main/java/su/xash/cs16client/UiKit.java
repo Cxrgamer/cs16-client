@@ -7,8 +7,10 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -102,5 +104,19 @@ final class UiKit {
             return insets;
         });
         return s;
+    }
+
+    /** Wraps any content in a dark frame that stays clear of the system bars (edge-to-edge). */
+    static View withInsets(Context c, View content) {
+        FrameLayout f = new FrameLayout(c);
+        f.setBackgroundColor(BG);
+        f.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        f.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        return f;
     }
 }

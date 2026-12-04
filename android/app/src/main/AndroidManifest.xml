@@ -43,6 +43,12 @@
         <activity
             android:name=".TouchEditorActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".TouchButtonsActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
     </application>
 
     <queries>

@@ -1,6 +1,7 @@
 package su.xash.cs16client;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -16,7 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Touch editor: sensitivity (sensitivity, touch_yaw, touch_pitch) and gyro cvars.
+ * Touch editor: sensitivity (sensitivity, touch_yaw, touch_pitch), built-in gyro cvars and
+ * a link to the button layout editor.
  * Empty fields are left untouched; filled ones are applied on every launch.
  */
 public class TouchEditorActivity extends Activity {
@@ -107,6 +109,12 @@ public class TouchEditorActivity extends Activity {
 
         col.addView(UiKit.label(this, getString(R.string.touch_intro)), UiKit.lp(this, 6));
 
+        Button layout = UiKit.button(this, getString(R.string.btn_buttons_editor), true);
+        layout.setOnClickListener(v -> startActivity(new Intent(this, TouchButtonsActivity.class)));
+        LinearLayout.LayoutParams lpb = UiKit.lp(this, 16);
+        lpb.height = UiKit.dp(this, 52);
+        col.addView(layout, lpb);
+
         mStorage = UiKit.label(this, "");
         col.addView(mStorage, UiKit.lp(this, 14));
         mGrant = UiKit.button(this, getString(R.string.btn_grant), false);
@@ -115,7 +123,6 @@ public class TouchEditorActivity extends Activity {
 
         addGroup(col, p, R.string.grp_sens, TouchSettings.SENSITIVITY);
         addGroup(col, p, R.string.grp_gyro, TouchSettings.GYRO);
-        addGroup(col, p, R.string.grp_joygyro, TouchSettings.JOY_GYRO);
 
         LinearLayout tools = new LinearLayout(this);
         tools.setOrientation(LinearLayout.HORIZONTAL);
@@ -155,8 +162,8 @@ public class TouchEditorActivity extends Activity {
                 col.addView(b, UiKit.lp(this, 4));
                 in = new BoolInput(b);
             } else {
-                EditText e = UiKit.field(this, getString(R.string.hint_e_g, cv.hint),
-                        UiKit.decimalInput());
+                EditText e = UiKit.field(this, cv.hint.isEmpty() ? getString(R.string.hint_number)
+                        : getString(R.string.hint_default, cv.hint), UiKit.decimalInput());
                 col.addView(e, UiKit.lp(this, 4));
                 in = new FloatInput(e);
             }
