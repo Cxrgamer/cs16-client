@@ -15,7 +15,7 @@
     <string name="not_applied">Touch editor values were not applied: storage access is needed</string>
 
     <string name="touch_title">Touch editor</string>
-    <string name="touch_intro">Sensitivity and the phone's built-in gyro. Empty fields are left as the game has them; filled ones are applied every time you launch. touch_yaw and touch_pitch are written into the active touch profile.</string>
+    <string name="touch_intro">Sensitivity and the phone\'s built-in gyro. Empty fields are left as the game has them; filled ones are applied every time you launch. touch_yaw and touch_pitch are written into the active touch profile.</string>
     <string name="grp_sens">Sensitivity</string>
     <string name="grp_gyro">Gyro (built-in sensor, gyro_*)</string>
     <string name="unchanged">unchanged</string>

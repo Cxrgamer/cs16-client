@@ -292,8 +292,16 @@ public class TouchButtonsActivity extends Activity {
                 if (v < 0f || v > 1f) {
                     return false;
                 }
+                float ox1 = b.x1, oy1 = b.y1, ox2 = b.x2, oy2 = b.y2;
                 setter.set(b, v);
-                return b.x2 > b.x1 && b.y2 > b.y1;
+                if (b.x2 > b.x1 && b.y2 > b.y1) {
+                    return true;
+                }
+                b.x1 = ox1;
+                b.y1 = oy1;
+                b.x2 = ox2;
+                b.y2 = oy2;
+                return false;
             } catch (NumberFormatException ex) {
                 return false;
             }
