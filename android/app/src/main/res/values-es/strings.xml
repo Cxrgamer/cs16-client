@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cmd_label">Línea de comandos del motor</string>
+    <string name="res_label">Resolución (opcional)</string>
+    <string name="width_hint">Ancho</string>
+    <string name="height_hint">Alto</string>
+    <string name="server_label">Conectar a servidor (opcional)</string>
+    <string name="server_hint">ip:puerto</string>
+    <string name="btn_reset">Restablecer</string>
+    <string name="btn_launch">Iniciar</string>
+    <string name="err_server">Usa host o host:puerto</string>
+</resources>

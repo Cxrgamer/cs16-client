@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CS16Client</string>
+    <string name="cmd_label">Engine command line</string>
+    <string name="cmd_hint">-dev 2 -log -dll @yapb</string>
+    <string name="res_label">Resolution (optional)</string>
+    <string name="width_hint">Width</string>
+    <string name="height_hint">Height</string>
+    <string name="server_label">Connect to server (optional)</string>
+    <string name="server_hint">ip:port</string>
+    <string name="btn_reset">Reset</string>
+    <string name="btn_launch">Launch</string>
+    <string name="err_server">Use host or host:port</string>
 </resources>
