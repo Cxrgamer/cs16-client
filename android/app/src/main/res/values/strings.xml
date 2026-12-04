@@ -10,5 +10,28 @@
     <string name="server_hint">ip:port</string>
     <string name="btn_reset">Reset</string>
     <string name="btn_launch">Launch</string>
+    <string name="btn_touch_editor">Touch editor</string>
     <string name="err_server">Use host or host:port</string>
+    <string name="not_applied">Touch editor values were not applied: storage access is needed</string>
+
+    <string name="touch_title">Touch editor</string>
+    <string name="touch_intro">Sensitivity and gyro. Empty fields are left as the game has them; filled ones are applied every time you launch.</string>
+    <string name="grp_sens">Sensitivity</string>
+    <string name="grp_gyro">Gyro</string>
+    <string name="grp_joygyro">Gamepad gyro (joy_gyro)</string>
+    <string name="unchanged">unchanged</string>
+    <string name="val_off">0 (off)</string>
+    <string name="val_on">1 (on)</string>
+    <string name="hint_e_g">e.g. %1$s</string>
+    <string name="btn_load">Load from config.cfg</string>
+    <string name="btn_clear">Clear all</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_grant">Grant storage access</string>
+    <string name="storage_ok">Storage access: granted</string>
+    <string name="storage_need">Storage access is needed to apply these values and read config.cfg</string>
+    <string name="storage_na">Not available in this build (no storage access)</string>
+    <string name="saved">Saved (%1$d values set)</string>
+    <string name="loaded">Loaded %1$d values</string>
+    <string name="err_value">Enter a number</string>
+    <string name="err_notfound">config.cfg not found: %1$s</string>
 </resources>

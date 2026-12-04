@@ -8,5 +8,28 @@
     <string name="server_hint">ip:puerto</string>
     <string name="btn_reset">Restablecer</string>
     <string name="btn_launch">Iniciar</string>
+    <string name="btn_touch_editor">Editor táctil</string>
     <string name="err_server">Usa host o host:puerto</string>
+    <string name="not_applied">No se aplicaron los valores del editor táctil: hace falta acceso al almacenamiento</string>
+
+    <string name="touch_title">Editor táctil</string>
+    <string name="touch_intro">Sensibilidad y gyro. Los campos vacíos se dejan como los tiene el juego; los que llenes se aplican cada vez que inicias.</string>
+    <string name="grp_sens">Sensibilidad</string>
+    <string name="grp_gyro">Gyro</string>
+    <string name="grp_joygyro">Gyro del mando (joy_gyro)</string>
+    <string name="unchanged">sin cambios</string>
+    <string name="val_off">0 (apagado)</string>
+    <string name="val_on">1 (encendido)</string>
+    <string name="hint_e_g">ej. %1$s</string>
+    <string name="btn_load">Cargar desde config.cfg</string>
+    <string name="btn_clear">Limpiar todo</string>
+    <string name="btn_save">Guardar</string>
+    <string name="btn_grant">Dar acceso al almacenamiento</string>
+    <string name="storage_ok">Acceso al almacenamiento: concedido</string>
+    <string name="storage_need">Hace falta acceso al almacenamiento para aplicar estos valores y leer config.cfg</string>
+    <string name="storage_na">No disponible en esta versión (sin acceso al almacenamiento)</string>
+    <string name="saved">Guardado (%1$d valores definidos)</string>
+    <string name="loaded">Se cargaron %1$d valores</string>
+    <string name="err_value">Escribe un número</string>
+    <string name="err_notfound">No se encontró config.cfg: %1$s</string>
 </resources>

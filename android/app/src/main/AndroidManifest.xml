@@ -39,6 +39,10 @@
 				<action android:name="su.xash.engine.MOD" />
 			</intent-filter>
 		</activity>
+
+        <activity
+            android:name=".TouchEditorActivity"
+            android:exported="false" />
     </application>
 
     <queries>

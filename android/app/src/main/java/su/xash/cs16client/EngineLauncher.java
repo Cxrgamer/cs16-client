@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 import android.util.Log;
 
@@ -81,6 +82,33 @@ final class EngineLauncher {
     /** Appends the connect command the way CS16Metax does. */
     static String withConnect(String args, String hostPort) {
         return args + " +wait 300 +connect " + hostPort;
+    }
+
+    /** True when the launcher may read/write the shared xash folder. */
+    static boolean hasStorageAccess(Context ctx) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            return Environment.isExternalStorageManager();
+        }
+        if (Build.VERSION.SDK_INT >= 23) {
+            return ctx.checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE")
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
+    }
+
+    /** Opens the "all files access" screen (Android 11+) or asks the runtime permission. */
+    static void requestStorageAccess(Activity a) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                a.startActivity(new Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION",
+                        Uri.parse("package:" + a.getPackageName())));
+            } catch (RuntimeException e) {
+                a.startActivity(new Intent("android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION"));
+            }
+        } else if (Build.VERSION.SDK_INT >= 23) {
+            a.requestPermissions(new String[]{"android.permission.WRITE_EXTERNAL_STORAGE",
+                    "android.permission.READ_EXTERNAL_STORAGE"}, 1);
+        }
     }
 
     static File getXashDir() {
