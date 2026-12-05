@@ -1,38 +1,168 @@
 package su.xash.cs16client;
 
 import android.app.Activity;
-import android.content.ComponentName;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.net.Uri;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 
+/**
+ * Launcher menu with an editable engine command line, optional resolution,
+ * quick connect and a link to the touch editor. Ported from the CS16Metax launcher menu.
+ */
 public class MainActivity extends Activity {
+    private EditText mCommand;
+    private EditText mWidth;
+    private EditText mHeight;
+    private EditText mServer;
+    private CheckBox mGameMenu;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setContentView(buildUi());
+    }
 
-        String pkg = "su.xash.engine.test";
+    private View buildUi() {
+        SharedPreferences p = EngineLauncher.prefs(this);
 
-        try {
-            getPackageManager().getPackageInfo(pkg, 0);
-        } catch (PackageManager.NameNotFoundException e) {
-            try {
-                pkg = "su.xash.engine";
-                getPackageManager().getPackageInfo(pkg, 0);
-            } catch (PackageManager.NameNotFoundException ex) {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/FWGS/xash3d-fwgs/releases/tag/continuous")).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
-                finish();
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.app_name);
+        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(24);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        col.addView(title);
+        col.addView(UiKit.label(this, BuildConfig.VERSION_NAME), UiKit.lp(this, 2));
+
+        col.addView(UiKit.label(this, getString(R.string.cmd_label)), UiKit.lp(this, 24));
+        mCommand = UiKit.field(this, getString(R.string.cmd_hint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        mCommand.setTypeface(Typeface.MONOSPACE);
+        mCommand.setText(EngineLauncher.savedArgs(this));
+        col.addView(mCommand, UiKit.lp(this, 6));
+
+        col.addView(UiKit.label(this, getString(R.string.res_label)), UiKit.lp(this, 20));
+        LinearLayout res = new LinearLayout(this);
+        res.setOrientation(LinearLayout.HORIZONTAL);
+        mWidth = UiKit.field(this, getString(R.string.width_hint), InputType.TYPE_CLASS_NUMBER);
+        mHeight = UiKit.field(this, getString(R.string.height_hint), InputType.TYPE_CLASS_NUMBER);
+        int w = p.getInt(EngineLauncher.KEY_WIDTH, 0);
+        int h = p.getInt(EngineLauncher.KEY_HEIGHT, 0);
+        if (w > 0) mWidth.setText(String.valueOf(w));
+        if (h > 0) mHeight.setText(String.valueOf(h));
+        res.addView(mWidth, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        hp.leftMargin = UiKit.dp(this, 10);
+        res.addView(mHeight, hp);
+        col.addView(res, UiKit.lp(this, 6));
+
+        col.addView(UiKit.label(this, getString(R.string.server_label)), UiKit.lp(this, 20));
+        mServer = UiKit.field(this, getString(R.string.server_hint), InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        mServer.setTypeface(Typeface.MONOSPACE);
+        mServer.setText(p.getString(EngineLauncher.KEY_SERVER, ""));
+        mServer.setImeOptions(EditorInfo.IME_ACTION_GO);
+        mServer.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_GO) {
+                onLaunch();
+                return true;
+            }
+            return false;
+        });
+        col.addView(mServer, UiKit.lp(this, 6));
+
+        mGameMenu = new CheckBox(this);
+        mGameMenu.setText(R.string.gamemenu_label);
+        mGameMenu.setTextColor(0xFFFFFFFF);
+        mGameMenu.setTextSize(13);
+        mGameMenu.setChecked(p.getBoolean(EngineLauncher.KEY_GAMEMENU, true));
+        col.addView(mGameMenu, UiKit.lp(this, 18));
+
+        Button touch = UiKit.button(this, getString(R.string.btn_touch_editor), false);
+        touch.setOnClickListener(v -> startActivity(new Intent(this, TouchEditorActivity.class)));
+        LinearLayout.LayoutParams tp = UiKit.lp(this, 24);
+        tp.height = UiKit.dp(this, 52);
+        col.addView(touch, tp);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button reset = UiKit.button(this, getString(R.string.btn_reset), false);
+        reset.setOnClickListener(v -> {
+            mCommand.setText(EngineLauncher.DEFAULT_ARGS);
+            mWidth.setText("");
+            mHeight.setText("");
+            mServer.setText("");
+            mGameMenu.setChecked(true);
+        });
+        Button launch = UiKit.button(this, getString(R.string.btn_launch), true);
+        launch.setOnClickListener(v -> onLaunch());
+
+        buttons.addView(reset, new LinearLayout.LayoutParams(0, UiKit.dp(this, 52), 1f));
+        LinearLayout.LayoutParams lpl = new LinearLayout.LayoutParams(0, UiKit.dp(this, 52), 2f);
+        lpl.leftMargin = UiKit.dp(this, 10);
+        buttons.addView(launch, lpl);
+        col.addView(buttons, UiKit.lp(this, 14));
+
+        return UiKit.screen(this, col);
+    }
+
+    private void onLaunch() {
+        String args = mCommand.getText().toString().trim();
+        if (args.isEmpty()) {
+            args = EngineLauncher.DEFAULT_ARGS;
+        }
+
+        String serverText = mServer.getText().toString().trim();
+        String hostPort = null;
+        if (!serverText.isEmpty()) {
+            hostPort = EngineLauncher.normalizeServer(serverText);
+            if (hostPort == null) {
+                mServer.setError(getString(R.string.err_server));
+                mServer.requestFocus();
                 return;
             }
         }
 
-        startActivity(new Intent().setComponent(new ComponentName(pkg, "su.xash.engine.XashActivity"))
-                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                .putExtra("gamedir", "cstrike")
-                .putExtra("gamelibdir", getApplicationInfo().nativeLibraryDir)
-                .putExtra("argv", "-dev 2 -log -dll @yapb")
-                .putExtra("package", getPackageName()));
-        finish();
+        SharedPreferences.Editor ed = EngineLauncher.prefs(this).edit();
+        ed.putString(EngineLauncher.KEY_ARGS, args);
+        ed.putInt(EngineLauncher.KEY_WIDTH, parseInt(mWidth));
+        ed.putInt(EngineLauncher.KEY_HEIGHT, parseInt(mHeight));
+        ed.putString(EngineLauncher.KEY_SERVER, serverText);
+        ed.putBoolean(EngineLauncher.KEY_GAMEMENU, mGameMenu.isChecked());
+        ed.apply();
+
+        String argv = EngineLauncher.buildArgs(this, args);
+        if (hostPort != null) {
+            argv = EngineLauncher.withConnect(argv, hostPort);
+        }
+
+        EngineLauncher.ensureStuffCmds("cstrike", argv);
+        if (!TouchSettings.writeCfg(this, "cstrike")) {
+            Toast.makeText(this, R.string.not_applied, Toast.LENGTH_LONG).show();
+        }
+        EngineLauncher.launch(this, "cstrike", argv);
+    }
+
+    private static int parseInt(EditText e) {
+        try {
+            return Integer.parseInt(e.getText().toString().trim());
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
     }
 }
