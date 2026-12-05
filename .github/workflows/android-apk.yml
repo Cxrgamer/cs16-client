@@ -1,0 +1,79 @@
+name: Android APK
+
+# Builds only the Android APK (no Windows / Linux / PS Vita / macOS).
+# Runs on every push and can also be started by hand from the Actions tab.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Fetch YaPB history
+        run: git -C 3rdparty/yapb fetch --unshallow origin
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          java-version: 21
+          distribution: temurin
+          cache: gradle
+
+      - name: Setup compilation cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ccache
+          key: APK-ccache-${{ github.sha }}
+          restore-keys: |
+            APK-ccache-${{ github.ref_name }}
+            APK-ccache-
+
+      - name: Build APK
+        working-directory: android
+        env:
+          KEYSTORE_FILE_PATH: ${{ github.workspace }}/signingkey.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          chmod +x gradlew
+          if [[ -n "$SIGNING_KEY" ]]; then
+            # With your own keystore secrets: signed release-style APK
+            echo "$SIGNING_KEY" | base64 --decode > "$KEYSTORE_FILE_PATH"
+            ./gradlew assembleGitContinuous
+            cp app/build/outputs/apk/git/continuous/app-git-continuous.apk CS16Client-Android.apk
+          else
+            # No secrets: debug-signed APK, installable right away
+            ./gradlew assembleGitDebug
+            cp app/build/outputs/apk/git/debug/app-git-debug.apk CS16Client-Android.apk
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: CS16Client-Android-APK
+          path: android/CS16Client-Android.apk
+          if-no-files-found: error
+          retention-days: 30
