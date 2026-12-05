@@ -49,6 +49,19 @@ jobs:
             APK-ccache-${{ github.ref_name }}
             APK-ccache-
 
+      - name: Generate APK assets (extras + YaPB data)
+        run: |
+          # CMake also copies these files into android/app/src/main/assets, but Gradle can skip
+          # the CMake configure step (build cache), and then the APK ships without assets.
+          # Doing it here, before Gradle, makes it always happen.
+          assets=android/app/src/main/assets
+          rm -rf "$assets"
+          mkdir -p "$assets"
+          cp -r 3rdparty/cs16client-extras/. "$assets"/
+          cp -r 3rdparty/yapb/cfg/. "$assets"/
+          python3 scripts/yapb_graph_dl.py "$assets/addons/yapb/data/graph"
+          echo "assets prepared: $(find "$assets" -type f | wc -l) files"
+
       - name: Build APK
         working-directory: android
         env:
@@ -69,6 +82,21 @@ jobs:
             ./gradlew assembleGitDebug
             cp app/build/outputs/apk/git/debug/app-git-debug.apk CS16Client-Android.apk
           fi
+
+      - name: Check the APK contains the assets
+        run: |
+          apk=android/CS16Client-Android.apk
+          missing=0
+          for f in assets/touch/cmd/cmd.cfg assets/touch/numerical_menu.cfg assets/userconfig.d/touch_defalias.cfg assets/touch.cfg; do
+            if unzip -l "$apk" | grep -q " $f\$"; then
+              echo "OK      $f"
+            else
+              echo "::error::$f is NOT inside the APK"
+              missing=1
+            fi
+          done
+          echo "files under assets/ in the APK: $(unzip -l "$apk" | grep -c ' assets/.*[^/]$')"
+          exit $missing
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
