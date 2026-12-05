@@ -89,19 +89,6 @@ public class MainActivity extends Activity {
         tp.height = UiKit.dp(this, 52);
         col.addView(touch, tp);
 
-        Button clean = UiKit.button(this, getString(R.string.btn_clean), false);
-        clean.setOnClickListener(v -> {
-            if (!EngineLauncher.hasStorageAccess(this)) {
-                Toast.makeText(this, R.string.storage_need, Toast.LENGTH_LONG).show();
-                return;
-            }
-            Toast.makeText(this, getString(R.string.cleaned, EngineLauncher.cleanLauncherFiles(this)),
-                    Toast.LENGTH_LONG).show();
-        });
-        LinearLayout.LayoutParams cl = UiKit.lp(this, 10);
-        cl.height = UiKit.dp(this, 48);
-        col.addView(clean, cl);
-
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
 
