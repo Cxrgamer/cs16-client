@@ -10,7 +10,8 @@
     <string name="server_hint">ip:port</string>
     <string name="btn_reset">Reset</string>
     <string name="btn_launch">Launch</string>
-    <string name="gamemenu_label">Use the menu library of this game package (native team, class and buy menus)</string>
+    <string name="btn_clean">Remove launcher files from the xash folder</string>
+    <string name="cleaned">Removed %1$d launcher files</string>
     <string name="btn_touch_editor">Touch editor</string>
     <string name="err_server">Use host or host:port</string>
     <string name="not_applied">Touch editor values were not applied: storage access is needed</string>

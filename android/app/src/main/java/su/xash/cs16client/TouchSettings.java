@@ -171,6 +171,7 @@ final class TouchSettings {
                 if (cfg.isFile() && !cfg.delete()) {
                     Log.w(EngineLauncher.TAG, "could not remove " + cfg);
                 }
+                EngineLauncher.removeDirIfEmpty(dir);
                 return true;
             }
             if (!EngineLauncher.hasStorageAccess(ctx)) {

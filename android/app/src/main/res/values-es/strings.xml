@@ -8,7 +8,8 @@
     <string name="server_hint">ip:puerto</string>
     <string name="btn_reset">Restablecer</string>
     <string name="btn_launch">Iniciar</string>
-    <string name="gamemenu_label">Usar la librería de menú de este paquete del juego (menús nativos de equipo, clase y compra)</string>
+    <string name="btn_clean">Quitar los archivos del launcher de la carpeta xash</string>
+    <string name="cleaned">Se quitaron %1$d archivos del launcher</string>
     <string name="btn_touch_editor">Editor táctil</string>
     <string name="err_server">Usa host o host:puerto</string>
     <string name="not_applied">No se aplicaron los valores del editor táctil: hace falta acceso al almacenamiento</string>

@@ -9,7 +9,6 @@ import android.text.InputType;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -24,7 +23,6 @@ public class MainActivity extends Activity {
     private EditText mWidth;
     private EditText mHeight;
     private EditText mServer;
-    private CheckBox mGameMenu;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -85,18 +83,24 @@ public class MainActivity extends Activity {
         });
         col.addView(mServer, UiKit.lp(this, 6));
 
-        mGameMenu = new CheckBox(this);
-        mGameMenu.setText(R.string.gamemenu_label);
-        mGameMenu.setTextColor(0xFFFFFFFF);
-        mGameMenu.setTextSize(13);
-        mGameMenu.setChecked(p.getBoolean(EngineLauncher.KEY_GAMEMENU, true));
-        col.addView(mGameMenu, UiKit.lp(this, 18));
-
         Button touch = UiKit.button(this, getString(R.string.btn_touch_editor), false);
         touch.setOnClickListener(v -> startActivity(new Intent(this, TouchEditorActivity.class)));
         LinearLayout.LayoutParams tp = UiKit.lp(this, 24);
         tp.height = UiKit.dp(this, 52);
         col.addView(touch, tp);
+
+        Button clean = UiKit.button(this, getString(R.string.btn_clean), false);
+        clean.setOnClickListener(v -> {
+            if (!EngineLauncher.hasStorageAccess(this)) {
+                Toast.makeText(this, R.string.storage_need, Toast.LENGTH_LONG).show();
+                return;
+            }
+            Toast.makeText(this, getString(R.string.cleaned, EngineLauncher.cleanLauncherFiles(this)),
+                    Toast.LENGTH_LONG).show();
+        });
+        LinearLayout.LayoutParams cl = UiKit.lp(this, 10);
+        cl.height = UiKit.dp(this, 48);
+        col.addView(clean, cl);
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
@@ -107,7 +111,6 @@ public class MainActivity extends Activity {
             mWidth.setText("");
             mHeight.setText("");
             mServer.setText("");
-            mGameMenu.setChecked(true);
         });
         Button launch = UiKit.button(this, getString(R.string.btn_launch), true);
         launch.setOnClickListener(v -> onLaunch());
@@ -143,7 +146,6 @@ public class MainActivity extends Activity {
         ed.putInt(EngineLauncher.KEY_WIDTH, parseInt(mWidth));
         ed.putInt(EngineLauncher.KEY_HEIGHT, parseInt(mHeight));
         ed.putString(EngineLauncher.KEY_SERVER, serverText);
-        ed.putBoolean(EngineLauncher.KEY_GAMEMENU, mGameMenu.isChecked());
         ed.apply();
 
         String argv = EngineLauncher.buildArgs(this, args);

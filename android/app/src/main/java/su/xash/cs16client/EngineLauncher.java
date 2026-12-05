@@ -33,7 +33,6 @@ final class EngineLauncher {
     static final String KEY_WIDTH = "width";
     static final String KEY_HEIGHT = "height";
     static final String KEY_SERVER = "server";
-    static final String KEY_GAMEMENU = "gamemenu";
 
     private static final int DEFAULT_PORT = 27015;
     private static final Pattern SERVER =
@@ -52,7 +51,7 @@ final class EngineLauncher {
         return args.isEmpty() ? DEFAULT_ARGS : args;
     }
 
-    /** Appends -width/-height and -gamemenu from saved prefs (not when already present in args). */
+    /** Appends -width/-height from saved prefs (both must be > 0 and not already in args). */
     static String buildArgs(Context ctx, String args) {
         SharedPreferences p = prefs(ctx);
         int w = p.getInt(KEY_WIDTH, 0);
@@ -61,11 +60,6 @@ final class EngineLauncher {
         String out = args;
         if (w > 0 && h > 0 && !lower.contains("-width") && !lower.contains("-height")) {
             out += " -width " + w + " -height " + h;
-        }
-        // Makes an engine that prefers its built-in menu load the menu library of this package
-        // instead (native team / class / buy menus). Unknown to other engines, so harmless there.
-        if (p.getBoolean(KEY_GAMEMENU, true) && !lower.contains("-gamemenu") && !lower.contains("-menulib")) {
-            out += " -gamemenu";
         }
         return out;
     }
@@ -147,6 +141,7 @@ final class EngineLauncher {
                 if (cfg.isFile() && fileMentions(cfg, STUFF_MARKER) && !cfg.delete()) {
                     Log.w(TAG, "could not remove " + cfg);
                 }
+                removeDirIfEmpty(dir);
                 return;
             }
             if (!dir.isDirectory() && !dir.mkdirs()) {
@@ -162,6 +157,37 @@ final class EngineLauncher {
         } catch (IOException | RuntimeException e) {
             Log.w(TAG, "ensureStuffCmds failed", e);
         }
+    }
+
+    /** Deletes the folder only when nothing is left in it (never touches other files). */
+    static void removeDirIfEmpty(File dir) {
+        String[] left = dir.list();
+        if (dir.isDirectory() && left != null && left.length == 0 && !dir.delete()) {
+            Log.w(TAG, "could not remove " + dir);
+        }
+    }
+
+    /**
+     * Puts the xash folder back the way the stock launcher leaves it: removes the files this
+     * launcher wrote in userconfig.d (and the folder if that leaves it empty) and forgets the
+     * saved touch editor values. Returns how many files were removed.
+     */
+    static int cleanLauncherFiles(Context ctx) {
+        ctx.getSharedPreferences(TouchSettings.PREFS, Context.MODE_PRIVATE).edit().clear().apply();
+        int removed = 0;
+        for (String gamedir : new String[]{"cstrike", "czero"}) {
+            File dir = new File(getXashDir(), gamedir + "/userconfig.d");
+            File stuff = new File(dir, "00_cmdline.cfg");
+            if (stuff.isFile() && fileMentions(stuff, STUFF_MARKER) && stuff.delete()) {
+                removed++;
+            }
+            File touch = new File(dir, TouchSettings.CFG_NAME);
+            if (touch.isFile() && touch.delete()) {
+                removed++;
+            }
+            removeDirIfEmpty(dir);
+        }
+        return removed;
     }
 
     private static boolean fileMentions(File f, String text) {
