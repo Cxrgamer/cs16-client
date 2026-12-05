@@ -1,0 +1,48 @@
+name: Android APK (only)
+on:
+  workflow_dispatch:
+  push:
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      SDL_VERSION: 2.32.10
+      FFMPEG_VERSION: '9.0'
+      GH_CPU_ARCH: multiarch
+      GH_CPU_OS: android
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6
+      with:
+        submodules: recursive
+    - name: Use the cs16-client menu library
+      # The engine pins a plain mainui_cpp that has no team / class / buy menus and no
+      # "MenuFactory" object, so cs16-client cannot draw its native menus. This is the
+      # mainui_cpp commit that cs16-client itself pins (3rdparty/mainui_cpp).
+      env:
+        CS16_MAINUI: 6d1691e13dee869382ccf44dd031712400e57a76
+      run: |
+        cd 3rdparty/mainui
+        git fetch --depth 1 origin "$CS16_MAINUI"
+        git checkout --force FETCH_HEAD
+        test -d menus/client
+    - name: Apply menu patches
+      run: |
+        cd 3rdparty/mainui
+        git apply --check ../../patches/mainui-serverlist.patch
+        git apply ../../patches/mainui-serverlist.patch
+    - name: Cache Gradle dependencies
+      uses: actions/cache@v6
+      with:
+        path: ~/.gradle/caches/modules-2
+        key: android-gradle-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/libs.versions.toml', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: android-gradle-
+    - name: Install dependencies
+      run: bash scripts/gha/deps_android.sh
+    - name: Build engine
+      run: bash scripts/gha/build_android.sh
+    - name: Upload APK
+      uses: actions/upload-artifact@v7
+      with:
+        name: xash3d-fwgs-android
+        path: artifacts/xash3d-fwgs-android.apk
