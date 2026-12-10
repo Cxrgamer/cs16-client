@@ -10,11 +10,11 @@
     <string name="server_hint">ip:port</string>
     <string name="btn_reset">Reset</string>
     <string name="btn_launch">Launch</string>
-    <string name="btn_touch_editor">Touch editor</string>
+    <string name="btn_settings">Settings</string>
     <string name="err_server">Use host or host:port</string>
     <string name="not_applied">Touch editor values were not applied: storage access is needed</string>
 
-    <string name="touch_title">Touch editor</string>
+    <string name="touch_title">Settings</string>
     <string name="touch_intro">Sensitivity and the phone\'s built-in gyro. Empty fields are left as the game has them; filled ones are applied every time you launch. touch_yaw and touch_pitch are written into the active touch profile.</string>
     <string name="grp_sens">Sensitivity</string>
     <string name="grp_gyro">Gyro (built-in sensor, gyro_*)</string>
@@ -66,4 +66,6 @@
     <string name="tb_save_failed">Could not write the file (storage access?)</string>
     <string name="tb_open_failed">Could not read %1$s</string>
     <string name="tb_no_profile">Profile \"%1$s\" does not exist, so the engine is using its built-in default layout. Use New to make an editable copy.</string>
+    <string name="yapb_on">YaPB bots: ON</string>
+    <string name="yapb_off">YaPB bots: OFF (original bots)</string>
 </resources>

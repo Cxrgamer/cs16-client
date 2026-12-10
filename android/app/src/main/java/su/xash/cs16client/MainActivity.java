@@ -5,7 +5,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
@@ -23,6 +25,7 @@ public class MainActivity extends Activity {
     private EditText mWidth;
     private EditText mHeight;
     private EditText mServer;
+    private Button mYapb;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,6 +53,31 @@ public class MainActivity extends Activity {
         mCommand.setTypeface(Typeface.MONOSPACE);
         mCommand.setText(EngineLauncher.savedArgs(this));
         col.addView(mCommand, UiKit.lp(this, 6));
+
+        // YaPB on/off: edits "-dll @yapb" in the command line, so the line is always what runs.
+        mYapb = UiKit.button(this, "", false);
+        mYapb.setOnClickListener(v -> {
+            String cur = mCommand.getText().toString();
+            mCommand.setText(EngineLauncher.setYapb(cur, !EngineLauncher.hasYapb(cur)));
+        });
+        LinearLayout.LayoutParams yp = UiKit.lp(this, 8);
+        yp.height = UiKit.dp(this, 46);
+        col.addView(mYapb, yp);
+        mCommand.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                refreshYapb();
+            }
+        });
+        refreshYapb();
 
         col.addView(UiKit.label(this, getString(R.string.res_label)), UiKit.lp(this, 20));
         LinearLayout res = new LinearLayout(this);
@@ -83,7 +111,7 @@ public class MainActivity extends Activity {
         });
         col.addView(mServer, UiKit.lp(this, 6));
 
-        Button touch = UiKit.button(this, getString(R.string.btn_touch_editor), false);
+        Button touch = UiKit.button(this, getString(R.string.btn_settings), false);
         touch.setOnClickListener(v -> startActivity(new Intent(this, TouchEditorActivity.class)));
         LinearLayout.LayoutParams tp = UiKit.lp(this, 24);
         tp.height = UiKit.dp(this, 52);
@@ -111,10 +139,17 @@ public class MainActivity extends Activity {
         return UiKit.screen(this, col);
     }
 
+    private void refreshYapb() {
+        boolean on = EngineLauncher.hasYapb(mCommand.getText().toString());
+        mYapb.setText(on ? R.string.yapb_on : R.string.yapb_off);
+        mYapb.setTextColor(on ? UiKit.ACCENT : 0xFFFFFFFF);
+    }
+
     private void onLaunch() {
         String args = mCommand.getText().toString().trim();
         if (args.isEmpty()) {
-            args = EngineLauncher.DEFAULT_ARGS;
+            // an empty line shows YaPB as OFF, so the fallback must not switch it back on
+            args = EngineLauncher.setYapb(EngineLauncher.DEFAULT_ARGS, false);
         }
 
         String serverText = mServer.getText().toString().trim();

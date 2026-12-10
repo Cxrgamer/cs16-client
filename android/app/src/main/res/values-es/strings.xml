@@ -8,11 +8,11 @@
     <string name="server_hint">ip:puerto</string>
     <string name="btn_reset">Restablecer</string>
     <string name="btn_launch">Iniciar</string>
-    <string name="btn_touch_editor">Editor táctil</string>
+    <string name="btn_settings">Configuraciones</string>
     <string name="err_server">Usa host o host:puerto</string>
     <string name="not_applied">No se aplicaron los valores del editor táctil: hace falta acceso al almacenamiento</string>
 
-    <string name="touch_title">Editor táctil</string>
+    <string name="touch_title">Configuraciones</string>
     <string name="touch_intro">Sensibilidad y gyro integrado del teléfono. Los campos vacíos se dejan como los tiene el juego; los que llenes se aplican cada vez que inicias. touch_yaw y touch_pitch se escriben en el perfil táctil activo.</string>
     <string name="grp_sens">Sensibilidad</string>
     <string name="grp_gyro">Gyro (sensor integrado, gyro_*)</string>
@@ -62,4 +62,6 @@
     <string name="tb_save_failed">No se pudo escribir el archivo (¿acceso al almacenamiento?)</string>
     <string name="tb_open_failed">No se pudo leer %1$s</string>
     <string name="tb_no_profile">El perfil \"%1$s\" no existe, así que el motor usa su diseño por defecto integrado. Usa Nuevo para crear una copia editable.</string>
+    <string name="yapb_on">Bots YaPB: activados</string>
+    <string name="yapb_off">Bots YaPB: desactivados (bots originales)</string>
 </resources>

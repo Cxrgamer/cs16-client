@@ -14,6 +14,8 @@ import android.util.Log;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -49,6 +51,58 @@ final class EngineLauncher {
     static String savedArgs(Context ctx) {
         String args = prefs(ctx).getString(KEY_ARGS, DEFAULT_ARGS).trim();
         return args.isEmpty() ? DEFAULT_ARGS : args;
+    }
+
+    /** True when the command line loads YaPB as the server library ("-dll @yapb"). */
+    static boolean hasYapb(String args) {
+        String[] t = args.trim().split("\\s+");
+        for (int i = 0; i + 1 < t.length; i++) {
+            if (t[i].equalsIgnoreCase("-dll") && t[i + 1].equalsIgnoreCase("@yapb")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Switches YaPB on ("-dll @yapb") or off in a command line and keeps every other argument.
+     * Off means the engine loads the game's own server library, i.e. the original bots.
+     */
+    static String setYapb(String args, boolean on) {
+        String trimmed = args.trim();
+        String[] t = trimmed.isEmpty() ? new String[0] : trimmed.split("\\s+");
+        List<String> out = new ArrayList<>();
+        boolean placed = false;
+        for (int i = 0; i < t.length; i++) {
+            if (t[i].equalsIgnoreCase("-dll") && i + 1 < t.length) {
+                boolean isYapb = t[i + 1].equalsIgnoreCase("@yapb");
+                if (on) {
+                    if (!placed) {
+                        out.add("-dll");
+                        out.add("@yapb");
+                        placed = true;
+                    }
+                } else if (!isYapb) {
+                    out.add(t[i]);
+                    out.add(t[i + 1]);
+                }
+                i++;
+                continue;
+            }
+            out.add(t[i]);
+        }
+        if (on && !placed) {
+            out.add("-dll");
+            out.add("@yapb");
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String a : out) {
+            if (sb.length() > 0) {
+                sb.append(' ');
+            }
+            sb.append(a);
+        }
+        return sb.toString();
     }
 
     /** Appends -width/-height from saved prefs (both must be > 0 and not already in args). */
