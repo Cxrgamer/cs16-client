@@ -1,14 +1,20 @@
 package su.xash.cs16client;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -17,54 +23,213 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Touch editor: sensitivity (sensitivity, touch_yaw, touch_pitch), built-in gyro cvars and
- * a link to the button layout editor.
- * Empty fields are left untouched; filled ones are applied on every launch.
+ * Touch editor: sensitivity (sensitivity, touch_yaw, touch_pitch) and the built-in gyro cvars,
+ * grouped in cards and set with sliders, plus a link to the button layout editor.
+ * A setting you never touch stays "game default" and is not written; the ones you move are
+ * applied on every launch.
  */
 public class TouchEditorActivity extends Activity {
     private interface Input {
+        /** The value to store, or "" when the setting is left as the game has it. */
         String get();
 
         void set(String value);
     }
 
-    /** Free numeric field. */
-    private static final class FloatInput implements Input {
-        final EditText edit;
+    /** Numeric setting: slider plus a tappable number for typing an exact value. */
+    private final class SliderInput implements Input {
+        final TouchSettings.Cvar cv;
+        final SeekBar bar;
+        final TextView valueText;
+        final TextView reset;
+        boolean isSet;
+        String value = "";
 
-        FloatInput(EditText edit) {
-            this.edit = edit;
+        SliderInput(LinearLayout card, TouchSettings.Cvar cv, boolean first) {
+            this.cv = cv;
+
+            LinearLayout top = new LinearLayout(TouchEditorActivity.this);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView name = new TextView(TouchEditorActivity.this);
+            name.setText(cv.name);
+            name.setTypeface(Typeface.MONOSPACE);
+            name.setTextColor(Color.WHITE);
+            name.setTextSize(14);
+            top.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            reset = new TextView(TouchEditorActivity.this);
+            reset.setText(R.string.slider_reset);
+            reset.setTextColor(UiKit.MUTED);
+            reset.setTextSize(13);
+            reset.setPadding(UiKit.dp(TouchEditorActivity.this, 8), UiKit.dp(TouchEditorActivity.this, 6),
+                    UiKit.dp(TouchEditorActivity.this, 8), UiKit.dp(TouchEditorActivity.this, 6));
+            reset.setOnClickListener(v -> set(""));
+            top.addView(reset);
+
+            valueText = new TextView(TouchEditorActivity.this);
+            valueText.setTextSize(15);
+            valueText.setTypeface(Typeface.DEFAULT_BOLD);
+            valueText.setGravity(Gravity.CENTER);
+            valueText.setMinWidth(UiKit.dp(TouchEditorActivity.this, 72));
+            valueText.setPadding(UiKit.dp(TouchEditorActivity.this, 10), UiKit.dp(TouchEditorActivity.this, 6),
+                    UiKit.dp(TouchEditorActivity.this, 10), UiKit.dp(TouchEditorActivity.this, 6));
+            valueText.setBackground(UiKit.chip(TouchEditorActivity.this, UiKit.FIELD));
+            valueText.setOnClickListener(v -> showExact());
+            LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            vp.leftMargin = UiKit.dp(TouchEditorActivity.this, 4);
+            top.addView(valueText, vp);
+
+            card.addView(top, UiKit.lp(TouchEditorActivity.this, first ? 0 : 16));
+
+            bar = UiKit.slider(TouchEditorActivity.this, cv.steps());
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                    if (!fromUser) {
+                        return;
+                    }
+                    value = cv.format(cv.valueAt(progress));
+                    isSet = true;
+                    refresh();
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar sb) {
+                }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar sb) {
+                }
+            });
+            card.addView(bar, UiKit.lp(TouchEditorActivity.this, 2));
+
+            TextView desc = UiKit.label(TouchEditorActivity.this, getString(cv.descRes));
+            desc.setTextSize(12);
+            card.addView(desc, UiKit.lp(TouchEditorActivity.this, 0));
+        }
+
+        void refresh() {
+            if (isSet) {
+                valueText.setText(value);
+                valueText.setTextColor(Color.WHITE);
+                reset.setVisibility(View.VISIBLE);
+                bar.setAlpha(1f);
+            } else {
+                valueText.setText(cv.hint.isEmpty() ? getString(R.string.slider_game_nohint)
+                        : getString(R.string.slider_game, cv.hint));
+                valueText.setTextColor(UiKit.MUTED);
+                reset.setVisibility(View.INVISIBLE);
+                bar.setAlpha(0.45f);
+            }
+        }
+
+        void showExact() {
+            EditText e = UiKit.field(TouchEditorActivity.this, getString(R.string.hint_number),
+                    UiKit.decimalInput());
+            e.setText(isSet ? value : cv.hint);
+            e.setSelection(e.getText().length());
+
+            FrameLayout box = new FrameLayout(TouchEditorActivity.this);
+            int pad = UiKit.dp(TouchEditorActivity.this, 20);
+            box.setPadding(pad, UiKit.dp(TouchEditorActivity.this, 8), pad, 0);
+            box.addView(e, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            AlertDialog dlg = new AlertDialog.Builder(TouchEditorActivity.this)
+                    .setTitle(cv.name + " - " + getString(R.string.slider_exact))
+                    .setView(box)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .create();
+            dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String s = e.getText().toString().trim();
+                if (!TouchSettings.valid(cv, s)) {
+                    e.setError(getString(R.string.err_value));
+                    return;
+                }
+                set(s);
+                dlg.dismiss();
+            }));
+            dlg.show();
         }
 
         @Override
         public String get() {
-            return edit.getText().toString().trim();
+            return isSet ? value : "";
         }
 
         @Override
-        public void set(String value) {
-            edit.setText(value);
-            edit.setError(null);
+        public void set(String v) {
+            String s = v == null ? "" : v.trim();
+            double pos = cv.min;
+            if (!s.isEmpty() && TouchSettings.valid(cv, s)) {
+                isSet = true;
+                // "0.700000" (config.cfg) is shown as "0.7"
+                value = new java.math.BigDecimal(s).stripTrailingZeros().toPlainString();
+                pos = Double.parseDouble(s);
+            } else {
+                isSet = false;
+                value = "";
+                if (!cv.hint.isEmpty() && TouchSettings.valid(cv, cv.hint)) {
+                    pos = Double.parseDouble(cv.hint);
+                }
+            }
+            bar.setProgress(cv.progressFor(pos));
+            refresh();
         }
     }
 
-    /** Cycles: unchanged -> 0 -> 1 -> unchanged. */
-    private final class BoolInput implements Input {
-        final Button button;
+    /** On/off setting with a third choice, "unchanged". */
+    private final class SegmentInput implements Input {
+        final TextView[] segs = new TextView[3];
         int state; // 0 = unchanged, 1 = "0", 2 = "1"
 
-        BoolInput(Button button) {
-            this.button = button;
-            button.setOnClickListener(v -> {
-                state = (state + 1) % 3;
-                refresh();
-            });
+        SegmentInput(LinearLayout card, TouchSettings.Cvar cv, boolean first) {
+            TextView name = new TextView(TouchEditorActivity.this);
+            name.setText(cv.name);
+            name.setTypeface(Typeface.MONOSPACE);
+            name.setTextColor(Color.WHITE);
+            name.setTextSize(14);
+            card.addView(name, UiKit.lp(TouchEditorActivity.this, first ? 0 : 16));
+
+            LinearLayout row = new LinearLayout(TouchEditorActivity.this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            int[] labels = {R.string.unchanged, R.string.val_off, R.string.val_on};
+            for (int i = 0; i < 3; i++) {
+                final int idx = i;
+                TextView t = new TextView(TouchEditorActivity.this);
+                t.setText(labels[i]);
+                t.setGravity(Gravity.CENTER);
+                t.setTextSize(14);
+                t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setOnClickListener(v -> {
+                    state = idx;
+                    refresh();
+                });
+                segs[i] = t;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, UiKit.dp(TouchEditorActivity.this, 44), 1f);
+                if (i > 0) {
+                    lp.leftMargin = UiKit.dp(TouchEditorActivity.this, 6);
+                }
+                row.addView(t, lp);
+            }
+            card.addView(row, UiKit.lp(TouchEditorActivity.this, 8));
+
+            TextView desc = UiKit.label(TouchEditorActivity.this, getString(cv.descRes));
+            desc.setTextSize(12);
+            card.addView(desc, UiKit.lp(TouchEditorActivity.this, 6));
             refresh();
         }
 
         void refresh() {
-            button.setText(state == 0 ? getString(R.string.unchanged)
-                    : state == 1 ? getString(R.string.val_off) : getString(R.string.val_on));
+            for (int i = 0; i < 3; i++) {
+                boolean on = i == state;
+                segs[i].setBackground(UiKit.chip(TouchEditorActivity.this, on ? UiKit.ACCENT : UiKit.FIELD));
+                segs[i].setTextColor(on ? 0xFF14161A : Color.WHITE);
+            }
         }
 
         @Override
@@ -74,7 +239,7 @@ public class TouchEditorActivity extends Activity {
 
         @Override
         public void set(String value) {
-            state = value.equals("0") ? 1 : value.equals("1") ? 2 : 0;
+            state = "0".equals(value) ? 1 : "1".equals(value) ? 2 : 0;
             refresh();
         }
     }
@@ -121,8 +286,17 @@ public class TouchEditorActivity extends Activity {
         mGrant.setOnClickListener(v -> EngineLauncher.requestStorageAccess(this));
         col.addView(mGrant, UiKit.lp(this, 6));
 
-        addGroup(col, p, R.string.grp_sens, TouchSettings.SENSITIVITY);
-        addGroup(col, p, R.string.grp_gyro, TouchSettings.GYRO);
+        // Card 1: touch sensitivity
+        LinearLayout sens = newCard(col, R.string.grp_sens);
+        addCvars(sens, p, TouchSettings.SENSITIVITY, true);
+
+        // Card 2: gyro (on/off, per-axis sensitivity, deadzones)
+        LinearLayout gyro = newCard(col, R.string.grp_gyro);
+        addCvars(gyro, p, TouchSettings.GYRO_ENABLE, true);
+        addSubheader(gyro, R.string.grp_gyro_axes);
+        addCvars(gyro, p, TouchSettings.GYRO_AXES, true);
+        addSubheader(gyro, R.string.grp_gyro_dead);
+        addCvars(gyro, p, TouchSettings.GYRO_DEADZONE, true);
 
         LinearLayout tools = new LinearLayout(this);
         tools.setOrientation(LinearLayout.HORIZONTAL);
@@ -149,24 +323,25 @@ public class TouchEditorActivity extends Activity {
         return UiKit.screen(this, col);
     }
 
-    private void addGroup(LinearLayout col, SharedPreferences p, int titleRes, TouchSettings.Cvar[] group) {
+    /** Section title above a card, then the card itself. */
+    private LinearLayout newCard(LinearLayout col, int titleRes) {
         col.addView(UiKit.header(this, getString(titleRes)), UiKit.lp(this, 26));
-        for (TouchSettings.Cvar cv : group) {
-            TextView name = UiKit.label(this, cv.name);
-            name.setTypeface(Typeface.MONOSPACE);
-            col.addView(name, UiKit.lp(this, 12));
+        LinearLayout card = UiKit.card(this);
+        col.addView(card, UiKit.lp(this, 8));
+        return card;
+    }
 
-            Input in;
-            if (cv.bool) {
-                Button b = UiKit.button(this, "", false);
-                col.addView(b, UiKit.lp(this, 4));
-                in = new BoolInput(b);
-            } else {
-                EditText e = UiKit.field(this, cv.hint.isEmpty() ? getString(R.string.hint_number)
-                        : getString(R.string.hint_default, cv.hint), UiKit.decimalInput());
-                col.addView(e, UiKit.lp(this, 4));
-                in = new FloatInput(e);
-            }
+    private void addSubheader(LinearLayout card, int textRes) {
+        TextView t = UiKit.header(this, getString(textRes));
+        t.setTextSize(14);
+        card.addView(t, UiKit.lp(this, 22));
+    }
+
+    private void addCvars(LinearLayout card, SharedPreferences p, TouchSettings.Cvar[] cvars, boolean firstInBlock) {
+        boolean first = firstInBlock;
+        for (TouchSettings.Cvar cv : cvars) {
+            Input in = cv.bool ? new SegmentInput(card, cv, first) : new SliderInput(card, cv, first);
+            first = false;
             in.set(p.getString(cv.name, ""));
             mInputs.put(cv.name, in);
         }
@@ -189,13 +364,9 @@ public class TouchEditorActivity extends Activity {
         Map<String, String> toSave = new LinkedHashMap<>();
         for (TouchSettings.Cvar[] group : TouchSettings.groups()) {
             for (TouchSettings.Cvar cv : group) {
-                Input in = mInputs.get(cv.name);
-                String v = in.get();
+                String v = mInputs.get(cv.name).get();
                 if (!v.isEmpty() && !TouchSettings.valid(cv, v)) {
-                    if (in instanceof FloatInput) {
-                        ((FloatInput) in).edit.setError(getString(R.string.err_value));
-                        ((FloatInput) in).edit.requestFocus();
-                    }
+                    Toast.makeText(this, cv.name + ": " + getString(R.string.err_value), Toast.LENGTH_LONG).show();
                     return;
                 }
                 toSave.put(cv.name, v);

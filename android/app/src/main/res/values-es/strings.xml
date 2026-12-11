@@ -13,7 +13,7 @@
     <string name="not_applied">No se aplicaron los valores del editor táctil: hace falta acceso al almacenamiento</string>
 
     <string name="touch_title">Configuraciones</string>
-    <string name="touch_intro">Sensibilidad y gyro integrado del teléfono. Los campos vacíos se dejan como los tiene el juego; los que llenes se aplican cada vez que inicias. touch_yaw y touch_pitch se escriben en el perfil táctil activo.</string>
+    <string name="touch_intro">Sensibilidad y gyro integrado del teléfono, con barras. Lo que no muevas se queda como lo tiene el juego; lo que muevas se aplica cada vez que inicias. Toca el número para escribir un valor exacto. touch_yaw y touch_pitch se escriben en el perfil táctil activo.</string>
     <string name="grp_sens">Sensibilidad</string>
     <string name="grp_gyro">Gyro (sensor integrado, gyro_*)</string>
     <string name="unchanged">sin cambios</string>
@@ -66,4 +66,21 @@
     <string name="loaded_profile">Se cargaron %1$d valores (config.cfg y perfil táctil %2$s)</string>
     <string name="loaded_profile_partial">Se cargaron %1$d valores. %2$s todavía no tiene touch_yaw / touch_pitch, así que se usan los del motor.</string>
     <string name="loaded_noprofile">Se cargaron %1$d valores. No se encontró el perfil táctil: %2$s</string>
+
+    <string name="grp_gyro_axes">Sensibilidad por eje</string>
+    <string name="grp_gyro_dead">Zona muerta (°/s)</string>
+    <string name="slider_game">juego: %1$s</string>
+    <string name="slider_game_nohint">del juego</string>
+    <string name="slider_reset">↺ Juego</string>
+    <string name="slider_exact">Valor exacto</string>
+    <string name="desc_sensitivity">Sensibilidad general de la mirada.</string>
+    <string name="desc_touch_yaw">Grados que giras a izquierda/derecha al deslizar por toda la pantalla.</string>
+    <string name="desc_touch_pitch">Grados que miras arriba/abajo al deslizar por toda la pantalla.</string>
+    <string name="desc_gyro_enable">Apunta moviendo el teléfono (necesita giroscopio).</string>
+    <string name="desc_gyro_pitch">Mirar arriba/abajo. Un valor negativo invierte el eje.</string>
+    <string name="desc_gyro_yaw">Girar a izquierda/derecha. Un valor negativo invierte el eje.</string>
+    <string name="desc_gyro_roll">Inclinar el teléfono hacia un lado gira la vista. 0 = apagado.</string>
+    <string name="desc_gyro_pitch_deadzone">Se ignora el movimiento arriba/abajo más lento que esto.</string>
+    <string name="desc_gyro_yaw_deadzone">Se ignora el movimiento izquierda/derecha más lento que esto.</string>
+    <string name="desc_gyro_roll_deadzone">Se ignora la inclinación lateral más lenta que esto.</string>
 </resources>

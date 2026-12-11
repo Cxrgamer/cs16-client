@@ -15,7 +15,7 @@
     <string name="not_applied">Touch editor values were not applied: storage access is needed</string>
 
     <string name="touch_title">Settings</string>
-    <string name="touch_intro">Sensitivity and the phone\'s built-in gyro. Empty fields are left as the game has them; filled ones are applied every time you launch. touch_yaw and touch_pitch are written into the active touch profile.</string>
+    <string name="touch_intro">Sensitivity and the phone\'s built-in gyro, set with sliders. What you do not move stays as the game has it; what you move is applied every time you launch. Tap a number to type an exact value. touch_yaw and touch_pitch are written into the active touch profile.</string>
     <string name="grp_sens">Sensitivity</string>
     <string name="grp_gyro">Gyro (built-in sensor, gyro_*)</string>
     <string name="unchanged">unchanged</string>
@@ -70,4 +70,21 @@
     <string name="loaded_profile">Loaded %1$d values (config.cfg and touch profile %2$s)</string>
     <string name="loaded_profile_partial">Loaded %1$d values. %2$s has no touch_yaw / touch_pitch yet, so the engine defaults apply.</string>
     <string name="loaded_noprofile">Loaded %1$d values. Touch profile not found: %2$s</string>
+
+    <string name="grp_gyro_axes">Sensitivity per axis</string>
+    <string name="grp_gyro_dead">Deadzone (deg/s)</string>
+    <string name="slider_game">game: %1$s</string>
+    <string name="slider_game_nohint">game default</string>
+    <string name="slider_reset">↺ Game</string>
+    <string name="slider_exact">Exact value</string>
+    <string name="desc_sensitivity">Overall look sensitivity.</string>
+    <string name="desc_touch_yaw">Degrees you turn left/right when swiping across the whole screen.</string>
+    <string name="desc_touch_pitch">Degrees you look up/down when swiping across the whole screen.</string>
+    <string name="desc_gyro_enable">Aim by moving the phone (needs a gyroscope).</string>
+    <string name="desc_gyro_pitch">Look up/down. Negative inverts the axis.</string>
+    <string name="desc_gyro_yaw">Turn left/right. Negative inverts the axis.</string>
+    <string name="desc_gyro_roll">Tilting the phone sideways turns the view. 0 = off.</string>
+    <string name="desc_gyro_pitch_deadzone">Up/down movement slower than this is ignored.</string>
+    <string name="desc_gyro_yaw_deadzone">Left/right movement slower than this is ignored.</string>
+    <string name="desc_gyro_roll_deadzone">Sideways tilt slower than this is ignored.</string>
 </resources>

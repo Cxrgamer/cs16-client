@@ -11,6 +11,7 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,34 +26,106 @@ final class TouchSettings {
     static final String PREFS = "touch_editor";
     static final String CFG_NAME = "10_touch_editor.cfg";
 
+    /**
+     * One editable cvar. Numeric ones are edited with a slider from min to max in steps of `step`
+     * (a typed value outside that range is still kept as typed).
+     */
     static final class Cvar {
         final String name;
         final String hint;
         final boolean bool;
+        final double min;
+        final double max;
+        final double step;
+        final int descRes;
 
-        Cvar(String name, String hint, boolean bool) {
+        Cvar(String name, String hint, boolean bool, double min, double max, double step, int descRes) {
             this.name = name;
             this.hint = hint;
             this.bool = bool;
+            this.min = min;
+            this.max = max;
+            this.step = step;
+            this.descRes = descRes;
+        }
+
+        /** Number of decimals needed to show a multiple of `step`. */
+        int decimals() {
+            double s = step;
+            int d = 0;
+            while (d < 4 && Math.abs(s - Math.rint(s)) > 1e-9) {
+                s *= 10;
+                d++;
+            }
+            return d;
+        }
+
+        int steps() {
+            return (int) Math.max(1, Math.round((max - min) / step));
+        }
+
+        /** Slider position for a value, clamped to the slider. */
+        int progressFor(double v) {
+            long p = Math.round((v - min) / step);
+            return (int) Math.max(0, Math.min(steps(), p));
+        }
+
+        double valueAt(int progress) {
+            return min + progress * step;
+        }
+
+        /** Text stored in the cfg: no trailing zeros ("0.7", "120", "0"). */
+        String format(double v) {
+            String s = String.format(Locale.US, "%." + decimals() + "f", v);
+            if (s.indexOf('.') >= 0) {
+                s = s.replaceAll("0+$", "").replaceAll("\\.$", "");
+            }
+            return s.equals("-0") || s.isEmpty() ? "0" : s;
         }
     }
 
     // Hints are the engine defaults (in_touch.c / in_gyro.c). `gyro_*` is the phone's built-in gyroscope.
+    // touch_yaw / touch_pitch: degrees turned by a swipe across the whole screen.
+    // gyro_pitch / yaw / roll: multiplier of the sensor speed (negative inverts the axis).
+    // gyro_*_deadzone: sensor speed (deg/s) below which the axis is ignored.
     static final Cvar[] SENSITIVITY = {
-            new Cvar("sensitivity", "", false),
-            new Cvar("touch_yaw", "120", false),
-            new Cvar("touch_pitch", "90", false),
+            new Cvar("sensitivity", "", false, 0.1, 20, 0.1, R.string.desc_sensitivity),
+            new Cvar("touch_yaw", "120", false, 10, 400, 5, R.string.desc_touch_yaw),
+            new Cvar("touch_pitch", "90", false, 10, 400, 5, R.string.desc_touch_pitch),
     };
 
-    static final Cvar[] GYRO = {
-            new Cvar("gyro_enable", "", true),
-            new Cvar("gyro_pitch", "1.0", false),
-            new Cvar("gyro_yaw", "1.0", false),
-            new Cvar("gyro_roll", "0.0", false),
-            new Cvar("gyro_pitch_deadzone", "0.5", false),
-            new Cvar("gyro_yaw_deadzone", "0.5", false),
-            new Cvar("gyro_roll_deadzone", "0.5", false),
+    static final Cvar[] GYRO_ENABLE = {
+            new Cvar("gyro_enable", "", true, 0, 1, 1, R.string.desc_gyro_enable),
     };
+
+    static final Cvar[] GYRO_AXES = {
+            new Cvar("gyro_pitch", "1.0", false, -3, 3, 0.05, R.string.desc_gyro_pitch),
+            new Cvar("gyro_yaw", "1.0", false, -3, 3, 0.05, R.string.desc_gyro_yaw),
+            new Cvar("gyro_roll", "0.0", false, -3, 3, 0.05, R.string.desc_gyro_roll),
+    };
+
+    static final Cvar[] GYRO_DEADZONE = {
+            new Cvar("gyro_pitch_deadzone", "0.5", false, 0, 10, 0.1, R.string.desc_gyro_pitch_deadzone),
+            new Cvar("gyro_yaw_deadzone", "0.5", false, 0, 10, 0.1, R.string.desc_gyro_yaw_deadzone),
+            new Cvar("gyro_roll_deadzone", "0.5", false, 0, 10, 0.1, R.string.desc_gyro_roll_deadzone),
+    };
+
+    /** Every gyro cvar, in the order they are written to the cfg. */
+    static final Cvar[] GYRO = concat(GYRO_ENABLE, GYRO_AXES, GYRO_DEADZONE);
+
+    private static Cvar[] concat(Cvar[]... parts) {
+        int n = 0;
+        for (Cvar[] p : parts) {
+            n += p.length;
+        }
+        Cvar[] out = new Cvar[n];
+        int i = 0;
+        for (Cvar[] p : parts) {
+            System.arraycopy(p, 0, out, i, p.length);
+            i += p.length;
+        }
+        return out;
+    }
 
     private static final Pattern FLOAT = Pattern.compile("-?(\\d+(\\.\\d*)?|\\.\\d+)");
     private static final Pattern CFG_LINE = Pattern.compile("^\\s*([A-Za-z0-9_]+)\\s+\"([^\"]*)\"\\s*$");

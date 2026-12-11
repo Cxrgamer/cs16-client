@@ -1,6 +1,7 @@
 package su.xash.cs16client;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -13,6 +14,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 /** Small helpers so the launcher screens share the same look. */
@@ -21,6 +23,8 @@ final class UiKit {
     static final int FIELD = 0xFF22262D;
     static final int ACCENT = 0xFFFFA000;
     static final int MUTED = 0xFF9AA0A6;
+    static final int CARD = 0xFF1B1E24;
+    static final int CARD_STROKE = 0xFF2E333B;
 
     private UiKit() {
     }
@@ -118,5 +122,39 @@ final class UiKit {
             return insets;
         });
         return f;
+    }
+
+    /** A rounded panel that groups related settings. */
+    static LinearLayout card(Context c) {
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(c, 14);
+        l.setPadding(pad, pad, pad, pad);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(CARD);
+        bg.setCornerRadius(dp(c, 14));
+        bg.setStroke(dp(c, 1), CARD_STROKE);
+        l.setBackground(bg);
+        return l;
+    }
+
+    /** Orange slider with 0..max positions. */
+    static SeekBar slider(Context c, int max) {
+        SeekBar s = new SeekBar(c);
+        s.setMax(max);
+        ColorStateList accent = ColorStateList.valueOf(ACCENT);
+        s.setProgressTintList(accent);
+        s.setThumbTintList(accent);
+        s.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF3A4049));
+        s.setPadding(dp(c, 12), dp(c, 12), dp(c, 12), dp(c, 12));
+        return s;
+    }
+
+    /** Small rounded chip background (value boxes, segmented buttons). */
+    static GradientDrawable chip(Context c, int color) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(c, 8));
+        return bg;
     }
 }
