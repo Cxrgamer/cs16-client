@@ -94,6 +94,49 @@ final class TouchSettings {
         return new File(EngineLauncher.getXashDir(), gamedir + "/config.cfg");
     }
 
+    /** What "load current values" found: config.cfg plus the active touch profile. */
+    static final class Current {
+        final Map<String, String> values = new LinkedHashMap<>();
+        boolean configRead;
+        boolean profileRead;
+        /** The profile has both touch_yaw and touch_pitch lines. */
+        boolean profileHasTouch;
+    }
+
+    /**
+     * Reads the values the game is using right now. touch_yaw / touch_pitch are not in config.cfg:
+     * the engine keeps them in the active touch profile, which also wins over config.cfg because
+     * the engine runs it last. Either file may be missing (null or not a file).
+     */
+    static Current readCurrent(File cfgFile, File profileFile) {
+        Current cur = new Current();
+        Map<String, String> cfg = cfgFile == null ? null : parseConfig(cfgFile);
+        cur.configRead = cfg != null;
+        TouchProfile prof = null;
+        if (profileFile != null && profileFile.isFile()) {
+            try {
+                prof = TouchProfile.load(profileFile);
+            } catch (IOException | RuntimeException e) {
+                CfgFile.logError("read touch profile failed", e);
+            }
+        }
+        cur.profileRead = prof != null;
+        cur.profileHasTouch = prof != null && prof.cvar("touch_yaw", null) != null
+                && prof.cvar("touch_pitch", null) != null;
+        for (Cvar[] group : groups()) {
+            for (Cvar cv : group) {
+                String v = prof != null ? prof.cvar(cv.name, null) : null;
+                if (v == null && cfg != null) {
+                    v = cfg.get(cv.name);
+                }
+                if (v != null && valid(cv, v.trim())) {
+                    cur.values.put(cv.name, v.trim());
+                }
+            }
+        }
+        return cur;
+    }
+
     /** Resolves a path like touch_profiles/x.cfg inside the game dir; null if it looks unsafe. */
     static File profileFile(String gamedir, String rel) {
         if (rel == null || rel.isEmpty() || rel.startsWith("/") || rel.contains("..")) {

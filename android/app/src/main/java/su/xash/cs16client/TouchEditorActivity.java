@@ -219,22 +219,27 @@ public class TouchEditorActivity extends Activity {
             return;
         }
         File f = TouchSettings.configFile("cstrike");
-        Map<String, String> cfg = TouchSettings.parseConfig(f);
-        if (cfg == null) {
+        String profile = TouchSettings.activeProfile("cstrike");
+        TouchSettings.Current cur = TouchSettings.readCurrent(f,
+                TouchSettings.profileFile("cstrike", profile));
+        if (!cur.configRead && !cur.profileRead) {
             Toast.makeText(this, getString(R.string.err_notfound, f.getPath()),
                     Toast.LENGTH_LONG).show();
             return;
         }
-        int n = 0;
-        for (TouchSettings.Cvar[] group : TouchSettings.groups()) {
-            for (TouchSettings.Cvar cv : group) {
-                String v = cfg.get(cv.name);
-                if (v != null && TouchSettings.valid(cv, v.trim())) {
-                    mInputs.get(cv.name).set(v.trim());
-                    n++;
-                }
-            }
+        for (Map.Entry<String, String> e : cur.values.entrySet()) {
+            mInputs.get(e.getKey()).set(e.getValue());
         }
-        Toast.makeText(this, getString(R.string.loaded, n), Toast.LENGTH_SHORT).show();
+        int n = cur.values.size();
+        String msg;
+        if (!cur.profileRead) {
+            msg = getString(R.string.loaded_noprofile, n, profile);
+        } else if (!cur.profileHasTouch) {
+            msg = getString(R.string.loaded_profile_partial, n, profile);
+        } else {
+            msg = getString(R.string.loaded_profile, n, profile);
+        }
+        Toast.makeText(this, msg, cur.profileRead && cur.profileHasTouch
+                ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
     }
 }

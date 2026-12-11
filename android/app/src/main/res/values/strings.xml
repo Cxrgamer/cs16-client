@@ -23,7 +23,7 @@
     <string name="val_on">1 (on)</string>
     <string name="hint_default">default %1$s</string>
     <string name="hint_number">number</string>
-    <string name="btn_load">Load from config.cfg</string>
+    <string name="btn_load">Load current values</string>
     <string name="btn_clear">Clear all</string>
     <string name="btn_save">Save</string>
     <string name="btn_grant">Grant storage access</string>
@@ -31,7 +31,6 @@
     <string name="storage_need">Storage access is needed to apply these values and read config.cfg</string>
     <string name="storage_na">Not available in this build (no storage access)</string>
     <string name="saved">Saved (%1$d values set)</string>
-    <string name="loaded">Loaded %1$d values</string>
     <string name="err_value">Enter a number</string>
     <string name="err_notfound">config.cfg not found: %1$s</string>
 
@@ -68,4 +67,7 @@
     <string name="tb_no_profile">Profile \"%1$s\" does not exist, so the engine is using its built-in default layout. Use New to make an editable copy.</string>
     <string name="yapb_on">YaPB bots: ON</string>
     <string name="yapb_off">YaPB bots: OFF (original bots)</string>
+    <string name="loaded_profile">Loaded %1$d values (config.cfg and touch profile %2$s)</string>
+    <string name="loaded_profile_partial">Loaded %1$d values. %2$s has no touch_yaw / touch_pitch yet, so the engine defaults apply.</string>
+    <string name="loaded_noprofile">Loaded %1$d values. Touch profile not found: %2$s</string>
 </resources>

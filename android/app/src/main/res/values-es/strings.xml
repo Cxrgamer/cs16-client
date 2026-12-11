@@ -21,7 +21,7 @@
     <string name="val_on">1 (encendido)</string>
     <string name="hint_default">por defecto %1$s</string>
     <string name="hint_number">número</string>
-    <string name="btn_load">Cargar desde config.cfg</string>
+    <string name="btn_load">Cargar valores actuales</string>
     <string name="btn_clear">Limpiar todo</string>
     <string name="btn_save">Guardar</string>
     <string name="btn_grant">Dar acceso al almacenamiento</string>
@@ -29,7 +29,6 @@
     <string name="storage_need">Hace falta acceso al almacenamiento para aplicar estos valores y leer config.cfg</string>
     <string name="storage_na">No disponible en esta versión (sin acceso al almacenamiento)</string>
     <string name="saved">Guardado (%1$d valores definidos)</string>
-    <string name="loaded">Se cargaron %1$d valores</string>
     <string name="err_value">Escribe un número</string>
     <string name="err_notfound">No se encontró config.cfg: %1$s</string>
 
@@ -64,4 +63,7 @@
     <string name="tb_no_profile">El perfil \"%1$s\" no existe, así que el motor usa su diseño por defecto integrado. Usa Nuevo para crear una copia editable.</string>
     <string name="yapb_on">Bots YaPB: activados</string>
     <string name="yapb_off">Bots YaPB: desactivados (bots originales)</string>
+    <string name="loaded_profile">Se cargaron %1$d valores (config.cfg y perfil táctil %2$s)</string>
+    <string name="loaded_profile_partial">Se cargaron %1$d valores. %2$s todavía no tiene touch_yaw / touch_pitch, así que se usan los del motor.</string>
+    <string name="loaded_noprofile">Se cargaron %1$d valores. No se encontró el perfil táctil: %2$s</string>
 </resources>
