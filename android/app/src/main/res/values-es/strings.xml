@@ -88,4 +88,30 @@
     <string name="storage_first_msg">CS16Client necesita acceso a todos los archivos para leer y guardar la configuración de tu juego (config.cfg y los perfiles táctiles de la carpeta xash). Android te pedirá permitirlo a continuación.</string>
     <string name="storage_first_ok">Continuar</string>
     <string name="storage_first_later">Ahora no</string>
+
+    <string name="tb_cap_name">Nombre</string>
+    <string name="tb_help_name">Identificador único del botón (ej. jump).</string>
+    <string name="tb_cap_command">Comando</string>
+    <string name="tb_help_command">Lo que ejecuta al tocarlo, ej. +jump. Puedes encadenar varios con ; (ej. +attack;+attack2).</string>
+    <string name="tb_btn_commands">Lista de comandos…</string>
+    <string name="tb_cap_texture">Icono</string>
+    <string name="tb_help_texture">Imagen que se dibuja en el botón (ej. touch/gfx/jump). Vacío = sin icono.</string>
+    <string name="tb_cap_pos">Posición y tamaño</string>
+    <string name="tb_help_pos">Fracción de la pantalla de 0 a 1: 0 es el borde izquierdo/superior y 1 el derecho/inferior.</string>
+    <string name="tb_x1">x1 · izquierda</string>
+    <string name="tb_y1">y1 · arriba</string>
+    <string name="tb_x2">x2 · derecha</string>
+    <string name="tb_y2">y2 · abajo</string>
+    <string name="tb_cap_color">Color y transparencia</string>
+    <string name="tb_help_color">De 0 a 255 cada uno. A es la opacidad: 0 = invisible, 255 = sólido.</string>
+    <string name="tb_r">R · rojo</string>
+    <string name="tb_g">G · verde</string>
+    <string name="tb_b">B · azul</string>
+    <string name="tb_a">A · opacidad</string>
+    <string name="tb_cap_flags">Opciones</string>
+    <string name="tb_cmd_title">Comandos</string>
+    <string name="tb_cmd_hint">Toca uno para usarlo como comando. Mantén pulsado para añadirlo al comando actual (encadenado con ;).</string>
+    <string name="tb_cmd_search">Buscar…</string>
+    <string name="tb_cmd_none">No se encontró nada</string>
+    <string name="tb_cmd_added">Añadido: %1$s</string>
 </resources>

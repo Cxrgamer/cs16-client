@@ -92,4 +92,30 @@
     <string name="storage_first_msg">CS16Client needs access to all files to read and save your game settings (config.cfg and the touch profiles in the xash folder). Android will ask you to allow it next.</string>
     <string name="storage_first_ok">Continue</string>
     <string name="storage_first_later">Not now</string>
+
+    <string name="tb_cap_name">Name</string>
+    <string name="tb_help_name">Unique identifier of the button (e.g. jump).</string>
+    <string name="tb_cap_command">Command</string>
+    <string name="tb_help_command">What it runs when touched, e.g. +jump. Chain several with ; (e.g. +attack;+attack2).</string>
+    <string name="tb_btn_commands">Command list…</string>
+    <string name="tb_cap_texture">Icon</string>
+    <string name="tb_help_texture">Image drawn on the button (e.g. touch/gfx/jump). Empty = no icon.</string>
+    <string name="tb_cap_pos">Position and size</string>
+    <string name="tb_help_pos">Fractions of the screen from 0 to 1: 0 is the left/top edge, 1 the right/bottom edge.</string>
+    <string name="tb_x1">x1 · left</string>
+    <string name="tb_y1">y1 · top</string>
+    <string name="tb_x2">x2 · right</string>
+    <string name="tb_y2">y2 · bottom</string>
+    <string name="tb_cap_color">Color and transparency</string>
+    <string name="tb_help_color">0 to 255 each. A is the opacity: 0 = invisible, 255 = solid.</string>
+    <string name="tb_r">R · red</string>
+    <string name="tb_g">G · green</string>
+    <string name="tb_b">B · blue</string>
+    <string name="tb_a">A · opacity</string>
+    <string name="tb_cap_flags">Options</string>
+    <string name="tb_cmd_title">Commands</string>
+    <string name="tb_cmd_hint">Tap one to use it as the command. Long-press to add it to the current command (chained with ;).</string>
+    <string name="tb_cmd_search">Search…</string>
+    <string name="tb_cmd_none">Nothing found</string>
+    <string name="tb_cmd_added">Added: %1$s</string>
 </resources>

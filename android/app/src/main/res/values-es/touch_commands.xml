@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="tb_commands">
+        <item>#Movimiento</item>
+        <item>+forward||Caminar hacia adelante</item>
+        <item>+back||Caminar hacia atrás</item>
+        <item>+moveleft||Moverse a la izquierda</item>
+        <item>+moveright||Moverse a la derecha</item>
+        <item>+jump|touch/gfx/jump|Saltar</item>
+        <item>+duck|touch/gfx/duck|Agacharse mientras se mantiene</item>
+        <item>crouchtoggle|touch/gfx/duck|Agacharse / levantarse con cada toque (script de este cliente)</item>
+        <item>+speed|touch/gfx/walk|Caminar sin hacer ruido mientras se mantiene</item>
+        <item>+moveup||Nadar o volar hacia arriba</item>
+        <item>+movedown||Nadar o volar hacia abajo</item>
+        <item>+left||Girar a la izquierda</item>
+        <item>+right||Girar a la derecha</item>
+        <item>+lookup||Mirar hacia arriba</item>
+        <item>+lookdown||Mirar hacia abajo</item>
+        <item>centerview||Centrar la mirada</item>
+        <item>#Combate y armas</item>
+        <item>+attack|touch/gfx/attack|Disparar</item>
+        <item>+attack2|touch/gfx/attack2|Disparo secundario (mira, silenciador, ráfaga)</item>
+        <item>+reload|touch/gfx/reload|Recargar</item>
+        <item>+use|touch/gfx/use|Usar: desactivar la bomba, rehenes, puertas, botones</item>
+        <item>drop|touch/gfx/drop|Tirar el arma actual</item>
+        <item>lastinv||Cambiar al último arma usada</item>
+        <item>invnext|touch/gfx/right|Arma siguiente</item>
+        <item>invprev|touch/gfx/left|Arma anterior</item>
+        <item>slot1|touch/gfx/w_rifle|Arma principal (rifle, subfusil, escopeta)</item>
+        <item>slot2|touch/gfx/w_pistol|Pistola</item>
+        <item>slot3|touch/gfx/w_knife|Cuchillo</item>
+        <item>slot4|touch/gfx/w_grenade|Granadas (otra vez para cambiar de tipo)</item>
+        <item>slot5|touch/gfx/w_c4|Bomba C4</item>
+        <item>use weapon_knife||Cuchillo (directo)</item>
+        <item>use weapon_hegrenade||Granada de fragmentación (directo)</item>
+        <item>use weapon_flashbang||Granada cegadora (directo)</item>
+        <item>use weapon_smokegrenade||Granada de humo (directo)</item>
+        <item>impulse 100|touch/gfx/flaghtlight|Linterna</item>
+        <item>impulse 201|touch/gfx/spraypaint|Pintar tu logo (spray)</item>
+        <item>nightvision|touch/gfx/nightvision|Visión nocturna sí / no</item>
+        <item>nvgadjustup|touch/gfx/plus|Visión nocturna más brillante</item>
+        <item>nvgadjustdown|touch/gfx/minus|Visión nocturna más oscura</item>
+        <item>#Compra y equipo</item>
+        <item>buy|touch/gfx/buy|Abrir el menú de compra</item>
+        <item>autobuy||Comprar tus armas preferidas automáticamente</item>
+        <item>rebuy||Volver a comprar lo de la ronda anterior</item>
+        <item>buyequip||Abrir el menú de equipo</item>
+        <item>chooseteam|touch/gfx/change_team|Menú para elegir equipo</item>
+        <item>jointeam 1||Unirse a los Terroristas</item>
+        <item>jointeam 2||Unirse a los Antiterroristas</item>
+        <item>jointeam 6||Entrar como espectador</item>
+        <item>#Chat y voz</item>
+        <item>messagemode|touch/gfx/chat_all|Escribir un mensaje a todos</item>
+        <item>messagemode2|touch/gfx/chat_team|Escribir un mensaje a tu equipo</item>
+        <item>+voicerecord|touch/gfx/voicechat|Hablar (chat de voz) mientras se mantiene</item>
+        <item>scoreboard|touch/gfx/score|Marcador (script de este cliente)</item>
+        <item>+showscores|touch/gfx/score|Marcador mientras se mantiene</item>
+        <item>#Radio</item>
+        <item>radio1|touch/gfx/radio1|Menú de radio 1: órdenes</item>
+        <item>radio2|touch/gfx/radio2|Menú de radio 2: órdenes al grupo</item>
+        <item>radio3|touch/gfx/radio3|Menú de radio 3: respuestas y reportes</item>
+        <item>showvguimenu 38|touch/gfx/radio|Menú de radio (este cliente)</item>
+        <item>coverme||Radio: cúbreme</item>
+        <item>takepoint||Radio: toma la delantera</item>
+        <item>holdpos||Radio: mantengan la posición</item>
+        <item>regroup||Radio: reagrúpense</item>
+        <item>followme||Radio: síganme</item>
+        <item>takingfire||Radio: bajo fuego, necesito ayuda</item>
+        <item>go||Radio: ¡vamos, vamos!</item>
+        <item>fallback||Radio: el equipo retrocede</item>
+        <item>sticktog||Radio: permanezcan juntos</item>
+        <item>getinpos||Radio: tomen posición y esperen</item>
+        <item>stormfront||Radio: ataquen por el frente</item>
+        <item>report||Radio: reporten</item>
+        <item>roger||Radio: recibido</item>
+        <item>enemyspot||Radio: enemigo a la vista</item>
+        <item>needbackup||Radio: necesito refuerzos</item>
+        <item>sectorclear||Radio: sector despejado</item>
+        <item>inposition||Radio: en posición</item>
+        <item>reportingin||Radio: reportándome</item>
+        <item>getout||Radio: salgan, va a explotar</item>
+        <item>negative||Radio: negativo</item>
+        <item>enemydown||Radio: enemigo abatido</item>
+        <item>#Menús y scripts del cliente</item>
+        <item>exec touch/cmd/cmd|touch/gfx/cmdmenu|Menú de comandos de este cliente</item>
+        <item>exec touch/bots/bots|touch/gfx/botmenu|Menú de bots</item>
+        <item>exec touch_default/numbers.cfg||Teclado numérico para los menús</item>
+        <item>cancelselect|touch/gfx/exit|Cerrar el menú abierto</item>
+        <item>toggle_chat|touch/gfx/chat|Mostrar / ocultar los botones de chat</item>
+        <item>toggle_light|touch/gfx/light|Mostrar / ocultar los botones de linterna</item>
+        <item>touch_enableedit|touch/gfx/settings|Abrir el editor de botones del juego</item>
+        <item>touch_hide NOMBRE||Ocultar el botón llamado NOMBRE (NOMBRE* = todos los que empiecen así)</item>
+        <item>touch_show NOMBRE||Mostrar el botón llamado NOMBRE (NOMBRE* = todos los que empiecen así)</item>
+        <item>#Otros</item>
+        <item>toggleconsole||Abrir o cerrar la consola</item>
+        <item>screenshot||Tomar una captura de pantalla</item>
+        <item>kill||Suicidarse</item>
+        <item>disconnect||Salir del servidor</item>
+        <item>retry||Volver a conectar al último servidor</item>
+    </string-array>
+    <string-array name="tb_flag_labels">
+        <item>Oculto|No se dibuja ni se puede tocar hasta que un comando lo muestre (touch_show).</item>
+        <item>No editable|El editor del juego no deja moverlo ni cambiarlo.</item>
+        <item>Solo multijugador|Solo aparece en partidas multijugador.</item>
+        <item>Solo un jugador|Solo aparece en partidas de un jugador.</item>
+        <item>Visible al cargar|Empieza visible cada vez que se carga el perfil.</item>
+        <item>Oculto al cargar|Empieza oculto cada vez que se carga el perfil.</item>
+        <item>Color aditivo|Se mezcla con lo que hay detrás (se ve más brillante).</item>
+        <item>Borde|Dibuja un contorno alrededor del botón.</item>
+        <item>Palanca analógica|Convierte el botón en una palanca. Solo para el botón move.</item>
+        <item>Mantener con un toque|Con un +comando: un toque lo activa y el siguiente lo desactiva.</item>
+    </string-array>
+</resources>

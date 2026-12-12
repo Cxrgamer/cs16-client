@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="tb_commands">
+        <item>#Movement</item>
+        <item>+forward||Walk forward</item>
+        <item>+back||Walk backward</item>
+        <item>+moveleft||Strafe left</item>
+        <item>+moveright||Strafe right</item>
+        <item>+jump|touch/gfx/jump|Jump</item>
+        <item>+duck|touch/gfx/duck|Crouch while held</item>
+        <item>crouchtoggle|touch/gfx/duck|Crouch / stand up with each tap (script of this client)</item>
+        <item>+speed|touch/gfx/walk|Walk quietly while held</item>
+        <item>+moveup||Swim or fly up</item>
+        <item>+movedown||Swim or fly down</item>
+        <item>+left||Turn left</item>
+        <item>+right||Turn right</item>
+        <item>+lookup||Look up</item>
+        <item>+lookdown||Look down</item>
+        <item>centerview||Re-center the view</item>
+        <item>#Combat and weapons</item>
+        <item>+attack|touch/gfx/attack|Fire</item>
+        <item>+attack2|touch/gfx/attack2|Secondary fire (scope, silencer, burst)</item>
+        <item>+reload|touch/gfx/reload|Reload</item>
+        <item>+use|touch/gfx/use|Use: defuse the bomb, hostages, doors, buttons</item>
+        <item>drop|touch/gfx/drop|Drop the current weapon</item>
+        <item>lastinv||Switch to the last weapon used</item>
+        <item>invnext|touch/gfx/right|Next weapon</item>
+        <item>invprev|touch/gfx/left|Previous weapon</item>
+        <item>slot1|touch/gfx/w_rifle|Primary weapon (rifle, SMG, shotgun)</item>
+        <item>slot2|touch/gfx/w_pistol|Pistol</item>
+        <item>slot3|touch/gfx/w_knife|Knife</item>
+        <item>slot4|touch/gfx/w_grenade|Grenades (press again to switch type)</item>
+        <item>slot5|touch/gfx/w_c4|C4 bomb</item>
+        <item>use weapon_knife||Knife (direct)</item>
+        <item>use weapon_hegrenade||HE grenade (direct)</item>
+        <item>use weapon_flashbang||Flashbang (direct)</item>
+        <item>use weapon_smokegrenade||Smoke grenade (direct)</item>
+        <item>impulse 100|touch/gfx/flaghtlight|Flashlight</item>
+        <item>impulse 201|touch/gfx/spraypaint|Spray paint your logo</item>
+        <item>nightvision|touch/gfx/nightvision|Night vision on / off</item>
+        <item>nvgadjustup|touch/gfx/plus|Night vision brighter</item>
+        <item>nvgadjustdown|touch/gfx/minus|Night vision dimmer</item>
+        <item>#Buy and team</item>
+        <item>buy|touch/gfx/buy|Open the buy menu</item>
+        <item>autobuy||Buy your preferred weapons automatically</item>
+        <item>rebuy||Buy again what you bought last round</item>
+        <item>buyequip||Open the equipment menu</item>
+        <item>chooseteam|touch/gfx/change_team|Choose team menu</item>
+        <item>jointeam 1||Join the Terrorists</item>
+        <item>jointeam 2||Join the Counter-Terrorists</item>
+        <item>jointeam 6||Join as spectator</item>
+        <item>#Chat and voice</item>
+        <item>messagemode|touch/gfx/chat_all|Type a message to everyone</item>
+        <item>messagemode2|touch/gfx/chat_team|Type a message to your team</item>
+        <item>+voicerecord|touch/gfx/voicechat|Talk (voice chat) while held</item>
+        <item>scoreboard|touch/gfx/score|Scoreboard (script of this client)</item>
+        <item>+showscores|touch/gfx/score|Scoreboard while held</item>
+        <item>#Radio</item>
+        <item>radio1|touch/gfx/radio1|Radio menu 1: commands</item>
+        <item>radio2|touch/gfx/radio2|Radio menu 2: group commands</item>
+        <item>radio3|touch/gfx/radio3|Radio menu 3: responses and reports</item>
+        <item>showvguimenu 38|touch/gfx/radio|Radio menu (this client)</item>
+        <item>coverme||Radio: cover me</item>
+        <item>takepoint||Radio: you take the point</item>
+        <item>holdpos||Radio: hold this position</item>
+        <item>regroup||Radio: regroup the team</item>
+        <item>followme||Radio: follow me</item>
+        <item>takingfire||Radio: taking fire, need assistance</item>
+        <item>go||Radio: go go go</item>
+        <item>fallback||Radio: team fall back</item>
+        <item>sticktog||Radio: stick together</item>
+        <item>getinpos||Radio: get in position and wait</item>
+        <item>stormfront||Radio: storm the front</item>
+        <item>report||Radio: report in</item>
+        <item>roger||Radio: roger that</item>
+        <item>enemyspot||Radio: enemy spotted</item>
+        <item>needbackup||Radio: need backup</item>
+        <item>sectorclear||Radio: sector clear</item>
+        <item>inposition||Radio: in position</item>
+        <item>reportingin||Radio: reporting in</item>
+        <item>getout||Radio: get out, it will blow</item>
+        <item>negative||Radio: negative</item>
+        <item>enemydown||Radio: enemy down</item>
+        <item>#Menus and client scripts</item>
+        <item>exec touch/cmd/cmd|touch/gfx/cmdmenu|Commands menu of this client</item>
+        <item>exec touch/bots/bots|touch/gfx/botmenu|Bot menu</item>
+        <item>exec touch_default/numbers.cfg||Number pad for menus</item>
+        <item>cancelselect|touch/gfx/exit|Close the open menu</item>
+        <item>toggle_chat|touch/gfx/chat|Show / hide the chat buttons</item>
+        <item>toggle_light|touch/gfx/light|Show / hide the flashlight buttons</item>
+        <item>touch_enableedit|touch/gfx/settings|Open the in-game button editor</item>
+        <item>touch_hide NAME||Hide the button called NAME (NAME* = all that start with it)</item>
+        <item>touch_show NAME||Show the button called NAME (NAME* = all that start with it)</item>
+        <item>#Other</item>
+        <item>toggleconsole||Open or close the console</item>
+        <item>screenshot||Take a screenshot</item>
+        <item>kill||Suicide (kill yourself)</item>
+        <item>disconnect||Leave the server</item>
+        <item>retry||Reconnect to the last server</item>
+    </string-array>
+    <string-array name="tb_flag_labels">
+        <item>Hidden|Not drawn and not touchable until a command shows it (touch_show).</item>
+        <item>Not editable|The in-game editor will not let you move or change it.</item>
+        <item>Multiplayer only|Only appears in multiplayer games.</item>
+        <item>Singleplayer only|Only appears in singleplayer games.</item>
+        <item>Visible on load|Starts visible every time the profile is loaded.</item>
+        <item>Hidden on load|Starts hidden every time the profile is loaded.</item>
+        <item>Additive color|Blends with what is behind it (looks brighter).</item>
+        <item>Outline|Draws a border around the button.</item>
+        <item>Analog stick|Makes the button a stick. Only for the move button.</item>
+        <item>Hold with a tap|With a +command: one tap turns it on, the next tap turns it off.</item>
+    </string-array>
+</resources>

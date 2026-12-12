@@ -2,13 +2,22 @@ package su.xash.cs16client;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -36,10 +45,6 @@ public class TouchButtonsActivity extends Activity {
             TouchProfile.FL_HIDE, TouchProfile.FL_NOEDIT, TouchProfile.FL_MP, TouchProfile.FL_SP,
             TouchProfile.FL_DEF_SHOW, TouchProfile.FL_DEF_HIDE, TouchProfile.FL_ADDITIVE,
             TouchProfile.FL_STROKE, TouchProfile.FL_STICK, TouchProfile.FL_LATCH};
-    private static final String[] FLAG_LABELS = {
-            "Hide (1)", "No edit (2)", "Multiplayer only (8)", "Singleplayer only (16)",
-            "Always show on start (32)", "Always hide on start (64)", "Additive colour (128)",
-            "Stroke (256)", "Analog stick (2048)", "Latch +command (4096)"};
 
     private interface Apply {
         boolean apply(TouchProfile.Button b, String s);
@@ -58,6 +63,7 @@ public class TouchButtonsActivity extends Activity {
     private Button mSelectBtn;
     private LinearLayout mEditPanel;
     private EditText mName, mCommand, mTexture, mX1, mY1, mX2, mY2, mR, mG, mB, mA;
+    private View mSwatch;
     private final CheckBox[] mFlagBoxes = new CheckBox[FLAG_VALUES.length];
 
     @Override
@@ -195,19 +201,49 @@ public class TouchButtonsActivity extends Activity {
         mB = color("b", (b, v) -> b.b = v);
         mA = color("a", (b, v) -> b.a = v);
 
-        mEditPanel.addView(mName, UiKit.lp(this, 0));
-        mEditPanel.addView(mCommand, UiKit.lp(this, 6));
-        mEditPanel.addView(mTexture, UiKit.lp(this, 6));
-        mEditPanel.addView(row(mX1, mY1), UiKit.lp(this, 6));
-        mEditPanel.addView(row(mX2, mY2), UiKit.lp(this, 6));
-        mEditPanel.addView(row(mR, mG, mB, mA), UiKit.lp(this, 6));
+        mEditPanel.addView(caption(R.string.tb_cap_name, R.string.tb_help_name), UiKit.lp(this, 0));
+        mEditPanel.addView(mName, UiKit.lp(this, 4));
 
+        mEditPanel.addView(caption(R.string.tb_cap_command, R.string.tb_help_command), UiKit.lp(this, 16));
+        mEditPanel.addView(mCommand, UiKit.lp(this, 4));
+        Button cmds = UiKit.button(this, getString(R.string.tb_btn_commands), false);
+        cmds.setOnClickListener(v -> onPickCommand());
+        mEditPanel.addView(cmds, UiKit.lp(this, 6));
+
+        mEditPanel.addView(caption(R.string.tb_cap_texture, R.string.tb_help_texture), UiKit.lp(this, 16));
+        mEditPanel.addView(mTexture, UiKit.lp(this, 4));
+
+        mEditPanel.addView(caption(R.string.tb_cap_pos, R.string.tb_help_pos), UiKit.lp(this, 16));
+        mEditPanel.addView(row(labeled(R.string.tb_x1, mX1), labeled(R.string.tb_y1, mY1)), UiKit.lp(this, 4));
+        mEditPanel.addView(row(labeled(R.string.tb_x2, mX2), labeled(R.string.tb_y2, mY2)), UiKit.lp(this, 6));
+
+        // colour title with a live preview of the colour and its opacity
+        LinearLayout colorHead = new LinearLayout(this);
+        colorHead.setOrientation(LinearLayout.HORIZONTAL);
+        colorHead.setGravity(Gravity.CENTER_VERTICAL);
+        colorHead.addView(caption(R.string.tb_cap_color, R.string.tb_help_color),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        FrameLayout swatchBox = new FrameLayout(this);
+        swatchBox.setBackground(UiKit.chip(this, 0xFF6B7178));
+        int sw = UiKit.dp(this, 36);
+        mSwatch = new View(this);
+        swatchBox.addView(mSwatch, new FrameLayout.LayoutParams(sw, sw));
+        LinearLayout.LayoutParams swp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        swp.leftMargin = UiKit.dp(this, 8);
+        colorHead.addView(swatchBox, swp);
+        mEditPanel.addView(colorHead, UiKit.lp(this, 16));
+        mEditPanel.addView(row(labeled(R.string.tb_r, mR), labeled(R.string.tb_g, mG),
+                labeled(R.string.tb_b, mB), labeled(R.string.tb_a, mA)), UiKit.lp(this, 4));
+
+        mEditPanel.addView(caption(R.string.tb_cap_flags, 0), UiKit.lp(this, 16));
+        String[] flagTexts = getResources().getStringArray(R.array.tb_flag_labels);
         for (int i = 0; i < FLAG_VALUES.length; i++) {
             final int bit = FLAG_VALUES[i];
             CheckBox cb = new CheckBox(this);
-            cb.setText(FLAG_LABELS[i]);
+            cb.setText(flagText(i < flagTexts.length ? flagTexts[i] : ("" + bit)));
             cb.setTextColor(0xFFFFFFFF);
-            cb.setTextSize(13);
+            cb.setTextSize(14);
             cb.setOnCheckedChangeListener((v, checked) -> {
                 if (mBinding) {
                     return;
@@ -221,7 +257,7 @@ public class TouchButtonsActivity extends Activity {
                 mCanvas.invalidate();
             });
             mFlagBoxes[i] = cb;
-            mEditPanel.addView(cb, UiKit.lp(this, i == 0 ? 8 : 0));
+            mEditPanel.addView(cb, UiKit.lp(this, i == 0 ? 4 : 6));
         }
 
         ScrollView panel = new ScrollView(this);
@@ -229,6 +265,183 @@ public class TouchButtonsActivity extends Activity {
         root.addView(panel, new LinearLayout.LayoutParams(UiKit.dp(this, 330),
                 LinearLayout.LayoutParams.MATCH_PARENT));
         return UiKit.withInsets(this, root);
+    }
+
+    /** Orange title with a muted explanation below it (help may be 0). */
+    private LinearLayout caption(int titleRes, int helpRes) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(this);
+        title.setText(titleRes);
+        title.setTextColor(UiKit.ACCENT);
+        title.setTextSize(14);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        l.addView(title);
+        if (helpRes != 0) {
+            TextView help = UiKit.label(this, getString(helpRes));
+            help.setTextSize(12);
+            l.addView(help, UiKit.lp(this, 2));
+        }
+        return l;
+    }
+
+    /** A field with a small caption above it, so every box says what it is. */
+    private LinearLayout labeled(int captionRes, EditText e) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        TextView cap = UiKit.label(this, getString(captionRes));
+        cap.setTextSize(11);
+        l.addView(cap);
+        l.addView(e, UiKit.lp(this, 2));
+        return l;
+    }
+
+    /** "Title|explanation" -> bold title and a smaller muted explanation under it. */
+    private CharSequence flagText(String raw) {
+        int bar = raw.indexOf('|');
+        if (bar < 0) {
+            return raw;
+        }
+        String title = raw.substring(0, bar);
+        String help = raw.substring(bar + 1);
+        SpannableString s = new SpannableString(title + "\n" + help);
+        s.setSpan(new StyleSpan(Typeface.BOLD), 0, title.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(UiKit.MUTED), title.length() + 1, s.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new RelativeSizeSpan(0.85f), title.length() + 1, s.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return s;
+    }
+
+    private void updateSwatch() {
+        TouchProfile.Button b = mCanvas == null ? null : mCanvas.getSelected();
+        if (mSwatch == null) {
+            return;
+        }
+        mSwatch.setBackgroundColor(b == null ? Color.TRANSPARENT : Color.argb(
+                Math.max(0, Math.min(255, b.a)), Math.max(0, Math.min(255, b.r)),
+                Math.max(0, Math.min(255, b.g)), Math.max(0, Math.min(255, b.b))));
+    }
+
+    /** Dialog with the list of known commands; tap replaces the command, long-press appends. */
+    private void onPickCommand() {
+        if (mCanvas.getSelected() == null) {
+            return;
+        }
+        final java.util.List<TouchCommands.Entry> all = TouchCommands.load(this);
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiKit.dp(this, 14);
+        root.setPadding(pad, pad, pad, pad);
+        root.setBackgroundColor(UiKit.BG);
+
+        TextView title = UiKit.header(this, getString(R.string.tb_cmd_title));
+        title.setTextSize(18);
+        root.addView(title);
+        TextView hint = UiKit.label(this, getString(R.string.tb_cmd_hint));
+        hint.setTextSize(12);
+        root.addView(hint, UiKit.lp(this, 4));
+        EditText search = UiKit.field(this, getString(R.string.tb_cmd_search),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        root.addView(search, UiKit.lp(this, 8));
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        final AlertDialog dlg = new AlertDialog.Builder(this).setView(root)
+                .setNegativeButton(android.R.string.cancel, null).create();
+
+        final Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            list.removeAllViews();
+            String q = search.getText().toString().trim().toLowerCase();
+            String lastCat = null;
+            int shown = 0;
+            for (TouchCommands.Entry e : all) {
+                if (!e.matches(q)) {
+                    continue;
+                }
+                if (!e.category.equals(lastCat)) {
+                    lastCat = e.category;
+                    TextView h = UiKit.header(this, e.category);
+                    h.setTextSize(14);
+                    list.addView(h, UiKit.lp(this, 14));
+                }
+                list.addView(commandRow(e, dlg), UiKit.lp(this, 6));
+                shown++;
+            }
+            if (shown == 0) {
+                list.addView(UiKit.label(this, getString(R.string.tb_cmd_none)), UiKit.lp(this, 14));
+            }
+        };
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                fill[0].run();
+            }
+        });
+        fill[0].run();
+
+        dlg.show();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new ColorDrawable(UiKit.BG));
+            dlg.getWindow().setLayout((int) (dm.widthPixels * 0.85f), (int) (dm.heightPixels * 0.92f));
+        }
+    }
+
+    private View commandRow(TouchCommands.Entry e, AlertDialog dlg) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        int p = UiKit.dp(this, 10);
+        r.setPadding(p, p, p, p);
+        r.setBackground(UiKit.chip(this, UiKit.FIELD));
+        TextView cmd = new TextView(this);
+        cmd.setText(e.command);
+        cmd.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        cmd.setTextColor(Color.WHITE);
+        cmd.setTextSize(14);
+        r.addView(cmd);
+        TextView desc = UiKit.label(this, e.description);
+        desc.setTextSize(12);
+        r.addView(desc, UiKit.lp(this, 2));
+        r.setOnClickListener(v -> {
+            useCommand(e, false);
+            dlg.dismiss();
+        });
+        r.setOnLongClickListener(v -> {
+            useCommand(e, true);
+            dlg.dismiss();
+            return true;
+        });
+        return r;
+    }
+
+    private void useCommand(TouchCommands.Entry e, boolean append) {
+        if (mCanvas.getSelected() == null) {
+            return;
+        }
+        String cur = mCommand.getText().toString().trim();
+        // setText goes through the text watcher, so the button and the canvas are updated
+        mCommand.setText(append && !cur.isEmpty() ? cur + ";" + e.command : e.command);
+        if (!append && !e.icon.isEmpty() && mTexture.getText().toString().trim().isEmpty()) {
+            mTexture.setText(e.icon);
+        }
+        if (append) {
+            Toast.makeText(this, getString(R.string.tb_cmd_added, e.command), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private LinearLayout row(View... views) {
@@ -269,6 +482,7 @@ public class TouchButtonsActivity extends Activity {
                     e.setError(null);
                     mDirty = true;
                     mCanvas.invalidate();
+                    updateSwatch();
                 } else {
                     e.setError(getString(R.string.err_value));
                 }
@@ -359,6 +573,7 @@ public class TouchButtonsActivity extends Activity {
             }
         }
         mBinding = false;
+        updateSwatch();
     }
 
     private void onPickButton() {
