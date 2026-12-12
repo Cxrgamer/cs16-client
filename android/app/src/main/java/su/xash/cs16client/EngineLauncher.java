@@ -35,6 +35,7 @@ final class EngineLauncher {
     static final String KEY_WIDTH = "width";
     static final String KEY_HEIGHT = "height";
     static final String KEY_SERVER = "server";
+    static final String KEY_STORAGE_ASKED = "storage_asked";
 
     private static final int DEFAULT_PORT = 27015;
     private static final Pattern SERVER =

@@ -1,6 +1,7 @@
 package su.xash.cs16client;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
@@ -31,6 +32,27 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(buildUi());
+        askStorageFirstRun();
+    }
+
+    /**
+     * The first time the app opens, asks for the storage access the launcher needs to read and
+     * save the game files (config.cfg, touch profiles). Asked once; the Settings screen keeps a
+     * button for it if it was declined. Not shown in builds without that permission.
+     */
+    private void askStorageFirstRun() {
+        SharedPreferences p = EngineLauncher.prefs(this);
+        if (BuildConfig.IS_GOOGLE_PLAY_BUILD || EngineLauncher.hasStorageAccess(this)
+                || p.getBoolean(EngineLauncher.KEY_STORAGE_ASKED, false)) {
+            return;
+        }
+        p.edit().putBoolean(EngineLauncher.KEY_STORAGE_ASKED, true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.storage_first_title)
+                .setMessage(R.string.storage_first_msg)
+                .setPositiveButton(R.string.storage_first_ok, (d, w) -> EngineLauncher.requestStorageAccess(this))
+                .setNegativeButton(R.string.storage_first_later, null)
+                .show();
     }
 
     private View buildUi() {

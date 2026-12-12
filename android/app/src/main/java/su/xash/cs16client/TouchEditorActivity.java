@@ -19,14 +19,16 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * Touch editor: sensitivity (sensitivity, touch_yaw, touch_pitch) and the built-in gyro cvars,
  * grouped in cards and set with sliders, plus a link to the button layout editor.
- * A setting you never touch stays "game default" and is not written; the ones you move are
- * applied on every launch.
+ * The screen shows the values the game is using (config.cfg + the active touch profile) and
+ * reloads them when the profile or the files change. Only the values you change are saved and
+ * applied on every launch; a setting left at "game default" is never written.
  */
 public class TouchEditorActivity extends Activity {
     private interface Input {
@@ -245,6 +247,10 @@ public class TouchEditorActivity extends Activity {
     }
 
     private final Map<String, Input> mInputs = new LinkedHashMap<>();
+    /** Values last read from config.cfg / the touch profile, to tell what the user really changed. */
+    private Map<String, String> mFileValues = new HashMap<>();
+    /** Which profile and file versions the fields were last loaded from. */
+    private String mLoadedSig;
     private TextView mStorage;
     private Button mGrant;
 
@@ -258,6 +264,8 @@ public class TouchEditorActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refreshStorage();
+        // loads on first open and again whenever the profile or the files changed since
+        loadCurrent(false);
     }
 
     private View buildUi() {
@@ -301,7 +309,7 @@ public class TouchEditorActivity extends Activity {
         LinearLayout tools = new LinearLayout(this);
         tools.setOrientation(LinearLayout.HORIZONTAL);
         Button load = UiKit.button(this, getString(R.string.btn_load), false);
-        load.setOnClickListener(v -> onLoadConfig());
+        load.setOnClickListener(v -> loadCurrent(true));
         Button clear = UiKit.button(this, getString(R.string.btn_clear), false);
         clear.setOnClickListener(v -> {
             for (Input in : mInputs.values()) {
@@ -369,7 +377,8 @@ public class TouchEditorActivity extends Activity {
                     Toast.makeText(this, cv.name + ": " + getString(R.string.err_value), Toast.LENGTH_LONG).show();
                     return;
                 }
-                toSave.put(cv.name, v);
+                // a value equal to what the files already hold needs no override
+                toSave.put(cv.name, TouchSettings.overrideFor(v, mFileValues.get(cv.name)));
             }
         }
         SharedPreferences.Editor ed = TouchSettings.prefs(this).edit();
@@ -384,33 +393,61 @@ public class TouchEditorActivity extends Activity {
         Toast.makeText(this, getString(R.string.saved, n), Toast.LENGTH_SHORT).show();
     }
 
-    private void onLoadConfig() {
+    private static String stamp(File f) {
+        return f == null ? "-" : f.lastModified() + ":" + f.length();
+    }
+
+    /**
+     * Fills the fields from the game files. Automatic mode (manual = false) runs when the screen
+     * opens and skips itself unless the active profile or the files changed; values that are saved
+     * but not applied yet win over the file values. Manual mode always reloads and shows the file
+     * values as they are.
+     */
+    private void loadCurrent(boolean manual) {
         if (!EngineLauncher.hasStorageAccess(this)) {
-            Toast.makeText(this, R.string.storage_need, Toast.LENGTH_LONG).show();
+            if (manual) {
+                Toast.makeText(this, R.string.storage_need, Toast.LENGTH_LONG).show();
+            }
             return;
         }
-        File f = TouchSettings.configFile("cstrike");
+        File cfg = TouchSettings.configFile("cstrike");
         String profile = TouchSettings.activeProfile("cstrike");
-        TouchSettings.Current cur = TouchSettings.readCurrent(f,
-                TouchSettings.profileFile("cstrike", profile));
-        if (!cur.configRead && !cur.profileRead) {
-            Toast.makeText(this, getString(R.string.err_notfound, f.getPath()),
-                    Toast.LENGTH_LONG).show();
+        File pf = TouchSettings.profileFile("cstrike", profile);
+        String sig = profile + "|" + stamp(cfg) + "|" + stamp(pf);
+        if (!manual && sig.equals(mLoadedSig)) {
             return;
         }
-        for (Map.Entry<String, String> e : cur.values.entrySet()) {
-            mInputs.get(e.getKey()).set(e.getValue());
+        TouchSettings.Current cur = TouchSettings.readCurrent(cfg, pf);
+        if (!cur.configRead && !cur.profileRead) {
+            if (manual) {
+                Toast.makeText(this, getString(R.string.err_notfound, cfg.getPath()),
+                        Toast.LENGTH_LONG).show();
+            }
+            return;
         }
-        int n = cur.values.size();
-        String msg;
-        if (!cur.profileRead) {
-            msg = getString(R.string.loaded_noprofile, n, profile);
-        } else if (!cur.profileHasTouch) {
-            msg = getString(R.string.loaded_profile_partial, n, profile);
-        } else {
-            msg = getString(R.string.loaded_profile, n, profile);
+        boolean first = mLoadedSig == null;
+        mLoadedSig = sig;
+        mFileValues = cur.values;
+        SharedPreferences p = TouchSettings.prefs(this);
+        for (Map.Entry<String, Input> e : mInputs.entrySet()) {
+            String pending = manual ? "" : p.getString(e.getKey(), "");
+            String v = !pending.isEmpty() ? pending : cur.values.get(e.getKey());
+            e.getValue().set(v == null ? "" : v);
         }
-        Toast.makeText(this, msg, cur.profileRead && cur.profileHasTouch
-                ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+        if (manual) {
+            int n = cur.values.size();
+            String msg;
+            if (!cur.profileRead) {
+                msg = getString(R.string.loaded_noprofile, n, profile);
+            } else if (!cur.profileHasTouch) {
+                msg = getString(R.string.loaded_profile_partial, n, profile);
+            } else {
+                msg = getString(R.string.loaded_profile, n, profile);
+            }
+            Toast.makeText(this, msg, cur.profileRead && cur.profileHasTouch
+                    ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+        } else if (!first) {
+            Toast.makeText(this, getString(R.string.reloaded_profile, profile), Toast.LENGTH_SHORT).show();
+        }
     }
 }

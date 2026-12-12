@@ -210,6 +210,17 @@ final class TouchSettings {
         return cur;
     }
 
+    /**
+     * What Save keeps for one setting: the field value when it differs from what the game files
+     * already hold, otherwise "" (no override, so later changes made in the game are not reset).
+     */
+    static String overrideFor(String fieldValue, String fileValue) {
+        if (fieldValue.isEmpty()) {
+            return "";
+        }
+        return fileValue != null && CfgFile.sameValue(fieldValue, fileValue) ? "" : fieldValue;
+    }
+
     /** Resolves a path like touch_profiles/x.cfg inside the game dir; null if it looks unsafe. */
     static File profileFile(String gamedir, String rel) {
         if (rel == null || rel.isEmpty() || rel.startsWith("/") || rel.contains("..")) {

@@ -15,7 +15,7 @@
     <string name="not_applied">Touch editor values were not applied: storage access is needed</string>
 
     <string name="touch_title">Settings</string>
-    <string name="touch_intro">Sensitivity and the phone\'s built-in gyro, set with sliders. What you do not move stays as the game has it; what you move is applied every time you launch. Tap a number to type an exact value. touch_yaw and touch_pitch are written into the active touch profile.</string>
+    <string name="touch_intro">Sensitivity and the phone\'s built-in gyro, set with sliders. The values the game uses now are loaded automatically, and reloaded when the profile changes. What you do not change stays as the game has it; what you change is applied every time you launch. Tap a number to type an exact value. touch_yaw and touch_pitch are written into the active touch profile.</string>
     <string name="grp_sens">Sensitivity</string>
     <string name="grp_gyro">Gyro (built-in sensor, gyro_*)</string>
     <string name="unchanged">unchanged</string>
@@ -23,7 +23,7 @@
     <string name="val_on">1 (on)</string>
     <string name="hint_default">default %1$s</string>
     <string name="hint_number">number</string>
-    <string name="btn_load">Load current values</string>
+    <string name="btn_load">Reload current values</string>
     <string name="btn_clear">Clear all</string>
     <string name="btn_save">Save</string>
     <string name="btn_grant">Grant storage access</string>
@@ -87,4 +87,9 @@
     <string name="desc_gyro_pitch_deadzone">Up/down movement slower than this is ignored.</string>
     <string name="desc_gyro_yaw_deadzone">Left/right movement slower than this is ignored.</string>
     <string name="desc_gyro_roll_deadzone">Sideways tilt slower than this is ignored.</string>
+    <string name="reloaded_profile">Values reloaded from touch profile %1$s</string>
+    <string name="storage_first_title">Storage access</string>
+    <string name="storage_first_msg">CS16Client needs access to all files to read and save your game settings (config.cfg and the touch profiles in the xash folder). Android will ask you to allow it next.</string>
+    <string name="storage_first_ok">Continue</string>
+    <string name="storage_first_later">Not now</string>
 </resources>

@@ -13,7 +13,7 @@
     <string name="not_applied">No se aplicaron los valores del editor táctil: hace falta acceso al almacenamiento</string>
 
     <string name="touch_title">Configuraciones</string>
-    <string name="touch_intro">Sensibilidad y gyro integrado del teléfono, con barras. Lo que no muevas se queda como lo tiene el juego; lo que muevas se aplica cada vez que inicias. Toca el número para escribir un valor exacto. touch_yaw y touch_pitch se escriben en el perfil táctil activo.</string>
+    <string name="touch_intro">Sensibilidad y gyro integrado del teléfono, con barras. Los valores que usa el juego se cargan solos y se recargan cuando cambia el perfil. Lo que no cambies se queda como lo tiene el juego; lo que cambies se aplica cada vez que inicias. Toca el número para escribir un valor exacto. touch_yaw y touch_pitch se escriben en el perfil táctil activo.</string>
     <string name="grp_sens">Sensibilidad</string>
     <string name="grp_gyro">Gyro (sensor integrado, gyro_*)</string>
     <string name="unchanged">sin cambios</string>
@@ -21,7 +21,7 @@
     <string name="val_on">1 (encendido)</string>
     <string name="hint_default">por defecto %1$s</string>
     <string name="hint_number">número</string>
-    <string name="btn_load">Cargar valores actuales</string>
+    <string name="btn_load">Recargar valores actuales</string>
     <string name="btn_clear">Limpiar todo</string>
     <string name="btn_save">Guardar</string>
     <string name="btn_grant">Dar acceso al almacenamiento</string>
@@ -83,4 +83,9 @@
     <string name="desc_gyro_pitch_deadzone">Se ignora el movimiento arriba/abajo más lento que esto.</string>
     <string name="desc_gyro_yaw_deadzone">Se ignora el movimiento izquierda/derecha más lento que esto.</string>
     <string name="desc_gyro_roll_deadzone">Se ignora la inclinación lateral más lenta que esto.</string>
+    <string name="reloaded_profile">Valores recargados del perfil táctil %1$s</string>
+    <string name="storage_first_title">Acceso al almacenamiento</string>
+    <string name="storage_first_msg">CS16Client necesita acceso a todos los archivos para leer y guardar la configuración de tu juego (config.cfg y los perfiles táctiles de la carpeta xash). Android te pedirá permitirlo a continuación.</string>
+    <string name="storage_first_ok">Continuar</string>
+    <string name="storage_first_later">Ahora no</string>
 </resources>
