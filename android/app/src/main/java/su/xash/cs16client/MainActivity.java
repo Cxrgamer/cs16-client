@@ -31,8 +31,16 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        EngineLauncher.refreshXashDir(this);
         setContentView(buildUi());
         askStorageFirstRun();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // the folder can be changed in the Xash app while this one stays open
+        EngineLauncher.refreshXashDir(this);
     }
 
     /**
@@ -197,6 +205,7 @@ public class MainActivity extends Activity {
             argv = EngineLauncher.withConnect(argv, hostPort);
         }
 
+        EngineLauncher.refreshXashDir(this);
         EngineLauncher.ensureStuffCmds("cstrike", argv);
         if (!TouchSettings.writeCfg(this, "cstrike")) {
             Toast.makeText(this, R.string.not_applied, Toast.LENGTH_LONG).show();

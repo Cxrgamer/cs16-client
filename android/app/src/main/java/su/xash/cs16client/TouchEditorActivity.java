@@ -257,12 +257,14 @@ public class TouchEditorActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        EngineLauncher.refreshXashDir(this);
         setContentView(buildUi());
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        EngineLauncher.refreshXashDir(this);
         refreshStorage();
         // loads on first open and again whenever the profile or the files changed since
         loadCurrent(false);

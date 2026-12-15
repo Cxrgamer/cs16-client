@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
 import android.util.Log;
 
@@ -167,8 +168,59 @@ final class EngineLauncher {
         }
     }
 
-    static File getXashDir() {
+    /** The engine apps, in the order they are used. The test build wins when both are installed. */
+    private static final String[] ENGINE_PACKAGES = {"su.xash.engine.test", "su.xash.engine"};
+
+    private static final String PATH_METHOD = "get_game_path";
+    private static final String PATH_KEY = "path";
+
+    /** Folder the engine reads the games from, as last asked from it. Null until the first ask. */
+    private static volatile File sXashDir;
+
+    static File defaultXashDir() {
         return new File(Environment.getExternalStorageDirectory(), "xash");
+    }
+
+    /**
+     * The game folder (the one that holds cstrike/ and czero/) the user picked in the Xash app.
+     * Falls back to the default one while the engine can't be asked.
+     */
+    static File getXashDir() {
+        File dir = sXashDir;
+        return dir != null ? dir : defaultXashDir();
+    }
+
+    /**
+     * Asks the installed engine which game folder it is set to use, so this app reads and writes
+     * the same files. The user can change it in the Xash app at any time, so this is called when a
+     * screen opens and before the engine is launched. Old engines don't answer, then the default
+     * folder is used.
+     */
+    static void refreshXashDir(Context ctx) {
+        File found = null;
+
+        for (String pkg : ENGINE_PACKAGES) {
+            try {
+                Bundle b = ctx.getContentResolver().call(Uri.parse("content://" + pkg + ".gamepath"),
+                        PATH_METHOD, null, null);
+                String path = b != null ? b.getString(PATH_KEY) : null;
+                if (path != null && !path.isEmpty()) {
+                    found = new File(path);
+                    break;
+                }
+            } catch (RuntimeException e) {
+                // not installed, or too old to have the provider
+                Log.d(TAG, "no game path from " + pkg + ": " + e);
+            }
+        }
+
+        if (found == null) {
+            found = defaultXashDir();
+        }
+        if (!found.equals(sXashDir)) {
+            Log.i(TAG, "game folder: " + found);
+        }
+        sXashDir = found;
     }
 
     private static final String STUFF_MARKER = "CS16Client";

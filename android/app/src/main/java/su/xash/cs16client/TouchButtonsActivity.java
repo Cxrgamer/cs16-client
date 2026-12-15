@@ -69,12 +69,14 @@ public class TouchButtonsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        EngineLauncher.refreshXashDir(this);
         setContentView(buildUi());
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        EngineLauncher.refreshXashDir(this);
         if (mProfile == null) {
             openInitial();
         }
