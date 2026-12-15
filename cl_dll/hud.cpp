@@ -453,11 +453,31 @@ CHud :: ~CHud()
 	m_pHudList = NULL;
 }
 
+void CHud :: SetLegacyFont( bool on )
+{
+	if( !m_pLegacyFontCvar || m_bLegacyFont == on )
+		return;
+
+	m_bLegacyFont = on;
+	gEngfuncs.Cvar_SetValue( "hud_legacyfont", on ? 1.0f : 0.0f );
+}
+
 void CHud :: VidInit( void )
 {
 	static bool firstinit = true;
 	m_scrinfo.iSize = sizeof( m_scrinfo );
 	GetScreenInfo( &m_scrinfo );
+
+	// sizes of the original HUD font, engines that can't switch the font don't have this cvar
+	m_bLegacyFont = false;
+	m_scrinfoLegacy = m_scrinfo;
+	m_pLegacyFontCvar = gEngfuncs.pfnGetCvarPointer( "hud_legacyfont" );
+	if( m_pLegacyFontCvar )
+	{
+		gEngfuncs.Cvar_SetValue( "hud_legacyfont", 1.0f );
+		GetScreenInfo( &m_scrinfoLegacy );
+		gEngfuncs.Cvar_SetValue( "hud_legacyfont", 0.0f );
+	}
 
 	m_truescrinfo.iWidth = CVAR_GET_FLOAT("vid_width");
 	m_truescrinfo.iHeight = CVAR_GET_FLOAT("vid_height");

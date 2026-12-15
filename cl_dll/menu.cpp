@@ -83,6 +83,8 @@ int CHudMenu :: VidInit( void )
 
 int CHudMenu :: Draw( float flTime )
 {
+	LegacyFontScope legacyFont;
+
 	// check for if menu is set to disappear
 	if ( m_flShutoffTime > 0 )
 	{

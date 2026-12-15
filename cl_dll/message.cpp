@@ -348,6 +348,8 @@ void CHudMessage::MessageDrawScan( client_textmessage_t *pMessage, float time )
 
 int CHudMessage::Draw( float fTime )
 {
+	LegacyFontScope legacyFont;
+
 	int i, drawn;
 	client_textmessage_t *pMessage;
 	float endTime;

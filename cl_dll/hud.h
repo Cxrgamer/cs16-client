@@ -1010,13 +1010,17 @@ public:
 
 	inline short GetCharWidth ( unsigned char ch )
 	{
-		return m_scrinfo.charWidths[ ch ];
+		return ( m_bLegacyFont ? m_scrinfoLegacy : m_scrinfo ).charWidths[ ch ];
 	}
 
 	inline int GetCharHeight( )
 	{
-		return m_scrinfo.iCharHeight;
+		return ( m_bLegacyFont ? m_scrinfoLegacy : m_scrinfo ).iCharHeight;
 	}
+
+	// Menus and HUD messages are drawn with the original HUD font, even when the engine
+	// replaces the HUD font with the net graph one. Text is measured with the same font.
+	void SetLegacyFont( bool on );
 
 	inline int GetGameType( )
 	{
@@ -1112,6 +1116,11 @@ public:
 	// we will use a real screen parameters
 	SCREENINFO  m_truescrinfo;
 
+	// font sizes of the original HUD font, see SetLegacyFont
+	SCREENINFO  m_scrinfoLegacy;
+	bool        m_bLegacyFont = false;
+	cvar_t     *m_pLegacyFontCvar = nullptr;
+
 	int	m_iWeaponBits;
 	int	m_fPlayerDead;
 	int m_iIntermission;
@@ -1156,6 +1165,13 @@ private:
 };
 
 extern CHud gHUD;
+
+// draws menus and messages with the original HUD font while it exists
+struct LegacyFontScope
+{
+	LegacyFontScope()  { gHUD.SetLegacyFont( true ); }
+	~LegacyFontScope() { gHUD.SetLegacyFont( false ); }
+};
 extern cvar_t *sensitivity;
 
 extern int g_iTeamNumber;
