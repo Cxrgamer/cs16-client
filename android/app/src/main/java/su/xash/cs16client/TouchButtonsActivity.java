@@ -719,6 +719,13 @@ public class TouchButtonsActivity extends Activity {
         if (!checkAccess()) {
             return;
         }
+        // Before the engine has started, preview the exact bundled first-install HUD.
+        // Opening a preview does not change the active profile in config.cfg.
+        File firstCs2 = EngineLauncher.firstCs2Profile();
+        if (firstCs2 != null && firstCs2.isFile()) {
+            openProfile(firstCs2);
+            return;
+        }
         String active = TouchSettings.activeProfile(GAMEDIR);
         File f = TouchSettings.profileFile(GAMEDIR, active);
         if (f != null && f.isFile()) {
@@ -728,6 +735,7 @@ public class TouchButtonsActivity extends Activity {
         List<File> all = listProfiles();
         if (!all.isEmpty()) {
             openProfile(all.get(0));
+            return;
         }
         mInfo.setText(getString(R.string.tb_no_profile, active));
     }

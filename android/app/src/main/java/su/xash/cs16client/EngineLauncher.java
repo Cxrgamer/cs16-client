@@ -14,6 +14,10 @@ import android.util.Log;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.BufferedInputStream;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -178,6 +182,52 @@ final class EngineLauncher {
 
     /** Folder the engine reads the games from, as last asked from it. Null until the first ask. */
     private static volatile File sXashDir;
+    private static volatile File sFirstCs2Profile;
+
+    /** The bundled default profile waiting for its first native activation, if available. */
+    static File firstCs2Profile() {
+        return sFirstCs2Profile;
+    }
+
+    private static boolean matchesPreset(File file, byte[] preset) throws IOException {
+        if (!file.isFile() || file.length() != preset.length) {
+            return false;
+        }
+        try (BufferedInputStream in = new BufferedInputStream(new FileInputStream(file))) {
+            for (byte b : preset) {
+                if (in.read() != (b & 0xff)) return false;
+            }
+            return in.read() == -1;
+        }
+    }
+
+    /** Copy the bundled profile for the editor. Never overwrite a user's custom layout. */
+    private static File materializeCs2(File game, String presetText) {
+        if (!game.isDirectory() || presetText == null || presetText.isEmpty()) return null;
+        byte[] preset = presetText.getBytes(StandardCharsets.UTF_8);
+        File dir = new File(game, "touch_profiles");
+        try {
+            if (!dir.isDirectory() && !dir.mkdirs()) return null;
+            // Use the same names and exact-content comparison as the engine.
+            for (int i = 0; i < 1000; i++) {
+                File dst = new File(dir, i == 0 ? "cs2.cfg" : "cs2-default-" + i + ".cfg");
+                if (!dst.createNewFile()) {
+                    if (matchesPreset(dst, preset)) return dst;
+                    continue;
+                }
+                try (FileOutputStream out = new FileOutputStream(dst)) {
+                    out.write(preset);
+                } catch (IOException | RuntimeException e) {
+                    dst.delete(); // only the file created by this invocation
+                    throw e;
+                }
+                return dst;
+            }
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "could not import bundled cs2 HUD", e);
+        }
+        return null;
+    }
 
     static File defaultXashDir() {
         return new File(Environment.getExternalStorageDirectory(), "xash");
@@ -200,6 +250,7 @@ final class EngineLauncher {
      */
     static void refreshXashDir(Context ctx) {
         File found = null;
+        String bundledCs2 = null;
 
         for (String pkg : ENGINE_PACKAGES) {
             try {
@@ -208,6 +259,9 @@ final class EngineLauncher {
                 String path = b != null ? b.getString(PATH_KEY) : null;
                 if (path != null && !path.isEmpty()) {
                     found = new File(path);
+                    if (b.getBoolean("cs2_first_run", false)) {
+                        bundledCs2 = b.getString("cs2_preset");
+                    }
                     break;
                 }
             } catch (RuntimeException e) {
@@ -223,6 +277,10 @@ final class EngineLauncher {
             Log.i(TAG, "game folder: " + found);
         }
         sXashDir = found;
+        sFirstCs2Profile = null;
+        if (bundledCs2 != null && hasStorageAccess(ctx)) {
+            sFirstCs2Profile = materializeCs2(new File(found, "cstrike"), bundledCs2);
+        }
     }
 
     private static final String STUFF_MARKER = "CS16Client";
