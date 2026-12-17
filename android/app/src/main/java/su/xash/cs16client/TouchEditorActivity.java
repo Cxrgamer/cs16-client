@@ -31,6 +31,11 @@ import java.util.Map;
  * applied on every launch; a setting left at "game default" is never written.
  */
 public class TouchEditorActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(MenuLanguage.wrap(base));
+    }
+
     private interface Input {
         /** The value to store, or "" when the setting is left as the game has it. */
         String get();

@@ -39,6 +39,11 @@ import java.util.Map;
  * Drag buttons on the canvas, resize with the corner handle, edit command / icon / colour / flags.
  */
 public class TouchButtonsActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(MenuLanguage.wrap(base));
+    }
+
     private static final String GAMEDIR = "cstrike";
 
     private static final int[] FLAG_VALUES = {

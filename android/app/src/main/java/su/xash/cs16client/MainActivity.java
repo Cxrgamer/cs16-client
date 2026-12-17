@@ -22,6 +22,11 @@ import android.widget.Toast;
  * quick connect and a link to the touch editor. Ported from the CS16Metax launcher menu.
  */
 public class MainActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(MenuLanguage.wrap(base));
+    }
+
     private EditText mCommand;
     private EditText mWidth;
     private EditText mHeight;
@@ -33,6 +38,12 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         EngineLauncher.refreshXashDir(this);
         setContentView(buildUi());
+        if (savedInstanceState != null && savedInstanceState.containsKey("language_cmd")) {
+            mCommand.setText(savedInstanceState.getString("language_cmd"));
+            mWidth.setText(savedInstanceState.getString("language_width"));
+            mHeight.setText(savedInstanceState.getString("language_height"));
+            mServer.setText(savedInstanceState.getString("language_server"));
+        }
         askStorageFirstRun();
     }
 
@@ -76,6 +87,21 @@ public class MainActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         col.addView(title);
         col.addView(UiKit.label(this, BuildConfig.VERSION_NAME), UiKit.lp(this, 2));
+
+        Button language = UiKit.button(this,
+                getString(R.string.language_label) + ": " + MenuLanguage.NAMES[MenuLanguage.selected(this)], false);
+        language.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle(R.string.language_label)
+                .setSingleChoiceItems(MenuLanguage.NAMES, MenuLanguage.selected(this), (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which != MenuLanguage.selected(this)) {
+                        MenuLanguage.set(this, which);
+                        recreate();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show());
+        col.addView(language, UiKit.lp(this, 14));
 
         col.addView(UiKit.label(this, getString(R.string.cmd_label)), UiKit.lp(this, 24));
         mCommand = UiKit.field(this, getString(R.string.cmd_hint),
@@ -167,6 +193,15 @@ public class MainActivity extends Activity {
         col.addView(buttons, UiKit.lp(this, 14));
 
         return UiKit.screen(this, col);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("language_cmd", mCommand.getText().toString());
+        state.putString("language_width", mWidth.getText().toString());
+        state.putString("language_height", mHeight.getText().toString());
+        state.putString("language_server", mServer.getText().toString());
     }
 
     private void refreshYapb() {

@@ -117,7 +117,9 @@ final class EngineLauncher {
         if (w > 0 && h > 0 && !lower.contains("-width") && !lower.contains("-height")) {
             out += " -width " + w + " -height " + h;
         }
-        return out;
+        // Replace an old manual -language argument; the menu selection is authoritative.
+        out = out.replaceAll("(?i)(?<!\\S)-language\\s+(?:\"[^\"]*\"|\\S+)", "").trim();
+        return out + " -language " + MenuLanguage.engineLanguage(ctx);
     }
 
     /** Returns "host:port" (port defaults to 27015) or null if the text is not valid. */

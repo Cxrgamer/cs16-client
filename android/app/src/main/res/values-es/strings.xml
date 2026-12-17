@@ -114,4 +114,5 @@
     <string name="tb_cmd_search">Buscar…</string>
     <string name="tb_cmd_none">No se encontró nada</string>
     <string name="tb_cmd_added">Añadido: %1$s</string>
+    <string name="language_label">Idioma</string>
 </resources>
