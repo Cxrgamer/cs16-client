@@ -7,9 +7,9 @@ import java.util.Locale;
 /** Explicit launcher locale, independent of the Android system language. */
 final class MenuLanguage {
     static final String KEY = "menu_language";
-    static final String[] CODES = { "en", "es", "pt" };
-    static final String[] NAMES = { "English", "Español", "Português" };
-    static final String[] ENGINE = { "english", "spanish", "portuguese" };
+    static final String[] CODES = { "en", "es", "pt", "ru" };
+    static final String[] NAMES = { "English", "Español", "Português", "Русский" };
+    static final String[] ENGINE = { "english", "spanish", "portuguese", "russian" };
 
     private MenuLanguage() {}
 

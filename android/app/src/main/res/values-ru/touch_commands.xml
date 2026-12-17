@@ -1,0 +1,113 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string-array name="tb_commands">
+        <item>#Движение</item>
+        <item>+forward||Двигаться вперёд</item>
+        <item>+back||Двигаться назад</item>
+        <item>+moveleft||Шаг влево</item>
+        <item>+moveright||Шаг вправо</item>
+        <item>+jump|touch/gfx/jump|Прыжок</item>
+        <item>+duck|touch/gfx/duck|Присесть при удержании</item>
+        <item>crouchtoggle|touch/gfx/duck|Присесть / встать при каждом касании (скрипт клиента)</item>
+        <item>+speed|touch/gfx/walk|Тихая ходьба при удержании</item>
+        <item>+moveup||Плыть или лететь вверх</item>
+        <item>+movedown||Плыть или лететь вниз</item>
+        <item>+left||Повернуть влево</item>
+        <item>+right||Повернуть вправо</item>
+        <item>+lookup||Смотреть вверх</item>
+        <item>+lookdown||Смотреть вниз</item>
+        <item>centerview||Центрировать обзор</item>
+        <item>#Бой и оружие</item>
+        <item>+attack|touch/gfx/attack|Огонь</item>
+        <item>+attack2|touch/gfx/attack2|Альтернативный огонь (прицел, глушитель, очередь)</item>
+        <item>+reload|touch/gfx/reload|Перезарядка</item>
+        <item>+use|touch/gfx/use|Использовать: обезвреживание бомбы, заложники, двери, кнопки</item>
+        <item>drop|touch/gfx/drop|Выбросить текущее оружие</item>
+        <item>lastinv||Переключиться на предыдущее оружие</item>
+        <item>invnext|touch/gfx/right|Следующее оружие</item>
+        <item>invprev|touch/gfx/left|Предыдущее оружие</item>
+        <item>slot1|touch/gfx/w_rifle|Основное оружие (винтовка, ПП, дробовик)</item>
+        <item>slot2|touch/gfx/w_pistol|Пистолет</item>
+        <item>slot3|touch/gfx/w_knife|Нож</item>
+        <item>slot4|touch/gfx/w_grenade|Гранаты (повторное нажатие меняет тип)</item>
+        <item>slot5|touch/gfx/w_c4|Бомба C4</item>
+        <item>use weapon_knife||Нож (прямой выбор)</item>
+        <item>use weapon_hegrenade||Осколочная граната (прямой выбор)</item>
+        <item>use weapon_flashbang||Световая граната (прямой выбор)</item>
+        <item>use weapon_smokegrenade||Дымовая граната (прямой выбор)</item>
+        <item>impulse 100|touch/gfx/flaghtlight|Фонарик</item>
+        <item>impulse 201|touch/gfx/spraypaint|Нанести свой спрей</item>
+        <item>nightvision|touch/gfx/nightvision|Ночное видение вкл. / выкл.</item>
+        <item>nvgadjustup|touch/gfx/plus|Повысить яркость ночного видения</item>
+        <item>nvgadjustdown|touch/gfx/minus|Понизить яркость ночного видения</item>
+        <item>#Покупка и команда</item>
+        <item>buy|touch/gfx/buy|Открыть меню покупки</item>
+        <item>autobuy||Автоматически купить предпочтительное оружие</item>
+        <item>rebuy||Повторить покупку прошлого раунда</item>
+        <item>buyequip||Открыть меню снаряжения</item>
+        <item>chooseteam|touch/gfx/change_team|Меню выбора команды</item>
+        <item>jointeam 1||Вступить за террористов</item>
+        <item>jointeam 2||Вступить за спецназ</item>
+        <item>jointeam 6||Стать наблюдателем</item>
+        <item>#Чат и голос</item>
+        <item>messagemode|touch/gfx/chat_all|Написать сообщение всем</item>
+        <item>messagemode2|touch/gfx/chat_team|Написать сообщение своей команде</item>
+        <item>+voicerecord|touch/gfx/voicechat|Голосовой чат при удержании</item>
+        <item>scoreboard|touch/gfx/score|Таблица счёта (скрипт клиента)</item>
+        <item>+showscores|touch/gfx/score|Таблица счёта при удержании</item>
+        <item>#Радио</item>
+        <item>radio1|touch/gfx/radio1|Радиоменю 1: команды</item>
+        <item>radio2|touch/gfx/radio2|Радиоменю 2: групповые команды</item>
+        <item>radio3|touch/gfx/radio3|Радиоменю 3: ответы и доклады</item>
+        <item>showvguimenu 38|touch/gfx/radio|Радиоменю (этот клиент)</item>
+        <item>coverme||Радио: прикройте меня</item>
+        <item>takepoint||Радио: идите первым</item>
+        <item>holdpos||Радио: удерживайте позицию</item>
+        <item>regroup||Радио: перегруппируйтесь</item>
+        <item>followme||Радио: за мной</item>
+        <item>takingfire||Радио: под огнём, нужна помощь</item>
+        <item>go||Радио: вперёд, вперёд!</item>
+        <item>fallback||Радио: отступаем</item>
+        <item>sticktog||Радио: держитесь вместе</item>
+        <item>getinpos||Радио: займите позицию и ждите</item>
+        <item>stormfront||Радио: штурмуйте</item>
+        <item>report||Радио: доложите обстановку</item>
+        <item>roger||Радио: принято</item>
+        <item>enemyspot||Радио: замечен противник</item>
+        <item>needbackup||Радио: нужна поддержка</item>
+        <item>sectorclear||Радио: сектор чист</item>
+        <item>inposition||Радио: на позиции</item>
+        <item>reportingin||Радио: докладываю</item>
+        <item>getout||Радио: уходите, сейчас взорвётся</item>
+        <item>negative||Радио: отрицательно</item>
+        <item>enemydown||Радио: противник уничтожен</item>
+        <item>#Меню и скрипты клиента</item>
+        <item>exec touch/cmd/cmd|touch/gfx/cmdmenu|Меню команд клиента</item>
+        <item>exec touch/bots/bots|touch/gfx/botmenu|Меню ботов</item>
+        <item>exec touch_default/numbers.cfg||Цифровая панель меню</item>
+        <item>cancelselect|touch/gfx/exit|Закрыть открытое меню</item>
+        <item>toggle_chat|touch/gfx/chat|Показать / скрыть кнопки чата</item>
+        <item>toggle_light|touch/gfx/light|Показать / скрыть кнопки фонарика</item>
+        <item>touch_enableedit|touch/gfx/settings|Открыть редактор кнопок в игре</item>
+        <item>touch_hide NAME||Скрыть кнопку NAME (NAME* = все с таким началом имени)</item>
+        <item>touch_show NAME||Показать кнопку NAME (NAME* = все с таким началом имени)</item>
+        <item>#Прочее</item>
+        <item>toggleconsole||Открыть или закрыть консоль</item>
+        <item>screenshot||Сделать скриншот</item>
+        <item>kill||Самоубийство (игровая команда)</item>
+        <item>disconnect||Покинуть сервер</item>
+        <item>retry||Переподключиться к последнему серверу</item>
+    </string-array>
+    <string-array name="tb_flag_labels">
+        <item>Hidden|Not drawn and not touchable until a command shows it (touch_show).</item>
+        <item>Not editable|The in-game editor will not let you move or change it.</item>
+        <item>Multiplayer only|Only appears in multiplayer games.</item>
+        <item>Singleplayer only|Only appears in singleplayer games.</item>
+        <item>Visible on load|Starts visible every time the profile is loaded.</item>
+        <item>Hidden on load|Starts hidden every time the profile is loaded.</item>
+        <item>Additive color|Blends with what is behind it (looks brighter).</item>
+        <item>Outline|Draws a border around the button.</item>
+        <item>Analog stick|Makes the button a stick. Only for the move button.</item>
+        <item>Hold with a tap|With a +command: one tap turns it on, the next tap turns it off.</item>
+    </string-array>
+</resources>
