@@ -25,7 +25,7 @@ import java.util.Map;
 
 /**
  * Touch editor: sensitivity (sensitivity, touch_yaw, touch_pitch) and the built-in gyro cvars,
- * grouped in cards and set with sliders, plus a link to the button layout editor.
+ * grouped in expandable cards and set with sliders, plus a link to the button layout editor.
  * The screen shows the values the game is using (config.cfg + the active touch profile) and
  * reloads them when the profile or the files change. Only the values you change are saved and
  * applied on every launch; a setting left at "game default" is never written.
@@ -302,11 +302,11 @@ public class TouchEditorActivity extends Activity {
         col.addView(mGrant, UiKit.lp(this, 6));
 
         // Card 1: touch sensitivity
-        LinearLayout sens = newCard(col, R.string.grp_sens);
+        LinearLayout sens = addExpandableCard(col, R.string.grp_sens);
         addCvars(sens, p, TouchSettings.SENSITIVITY, true);
 
         // Card 2: gyro (on/off, per-axis sensitivity, deadzones)
-        LinearLayout gyro = newCard(col, R.string.grp_gyro);
+        LinearLayout gyro = addExpandableCard(col, R.string.grp_gyro);
         addCvars(gyro, p, TouchSettings.GYRO_ENABLE, true);
         addSubheader(gyro, R.string.grp_gyro_axes);
         addCvars(gyro, p, TouchSettings.GYRO_AXES, true);
@@ -338,11 +338,19 @@ public class TouchEditorActivity extends Activity {
         return UiKit.screen(this, col);
     }
 
-    /** Section title above a card, then the card itself. */
-    private LinearLayout newCard(LinearLayout col, int titleRes) {
-        col.addView(UiKit.header(this, getString(titleRes)), UiKit.lp(this, 26));
+    private LinearLayout addExpandableCard(LinearLayout col, int titleRes) {
+        String title = getString(titleRes);
+        Button toggle = UiKit.button(this, title + "  ▾", false);
+        col.addView(toggle, UiKit.lp(this, 14));
+
         LinearLayout card = UiKit.card(this);
+        card.setVisibility(View.GONE);
         col.addView(card, UiKit.lp(this, 8));
+        toggle.setOnClickListener(v -> {
+            boolean expand = card.getVisibility() == View.GONE;
+            card.setVisibility(expand ? View.VISIBLE : View.GONE);
+            toggle.setText(title + (expand ? "  ▴" : "  ▾"));
+        });
         return card;
     }
 

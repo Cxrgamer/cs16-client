@@ -213,8 +213,7 @@ public class MainActivity extends Activity {
     private void onLaunch() {
         String args = mCommand.getText().toString().trim();
         if (args.isEmpty()) {
-            // an empty line shows YaPB as OFF, so the fallback must not switch it back on
-            args = EngineLauncher.setYapb(EngineLauncher.DEFAULT_ARGS, false);
+            args = EngineLauncher.DEFAULT_ARGS;
         }
 
         String serverText = mServer.getText().toString().trim();

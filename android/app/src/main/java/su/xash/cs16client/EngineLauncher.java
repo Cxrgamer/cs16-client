@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 final class EngineLauncher {
     static final String TAG = "CS16Client";
 
-    static final String DEFAULT_ARGS = "-dev 2 -log -dll @yapb";
+    static final String DEFAULT_ARGS = "-dev 2 -log";
 
     static final String PREFS = "launcher";
     static final String KEY_ARGS = "launch_args";

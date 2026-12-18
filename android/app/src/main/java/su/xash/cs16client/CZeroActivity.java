@@ -14,7 +14,7 @@ public class CZeroActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Uses the command line saved from the CS16Client menu (default: -dev 2 -log -dll @yapb)
+        // Uses the command line saved from the CS16Client menu.
         String argv = EngineLauncher.buildArgs(this, EngineLauncher.savedArgs(this));
         EngineLauncher.refreshXashDir(this);
         EngineLauncher.ensureStuffCmds("czero", argv);
