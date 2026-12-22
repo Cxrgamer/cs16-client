@@ -1,0 +1,696 @@
+diff --git a/hlsdk/engine/eiface.h b/hlsdk/engine/eiface.h
+index 35f95a0..e2fee02 100644
+--- a/hlsdk/engine/eiface.h
++++ b/hlsdk/engine/eiface.h
+@@ -191,8 +191,8 @@ typedef struct enginefuncs_s
+ 	unsigned long (*pfnFunctionFromName)	( const char *pName );
+ 	const char *(*pfnNameForFunction)		( unsigned long function );
+ #else
+-	uint32 (*pfnFunctionFromName)	( const char *pName );
+-	const char *(*pfnNameForFunction)		( uint32 function );
++	void *(*pfnFunctionFromName)	( const char *pName );
++	const char *(*pfnNameForFunction)		( void *function );
+ #endif
+ 	void		(*pfnClientPrintf)			( edict_t* pEdict, PRINT_TYPE ptype, const char *szMsg ); // JOHN: engine callbacks so game DLL can print messages to individual clients
+ 	void		(*pfnServerPrint)			( const char *szMsg );
+diff --git a/metamod/api_info.cpp b/metamod/api_info.cpp
+index 7f139db..de49274 100644
+--- a/metamod/api_info.cpp
++++ b/metamod/api_info.cpp
+@@ -184,8 +184,8 @@ const engine_info_t engine_info = {
+ 	{ mFALSE,  9,	api_caller_int_args_pi,		"RegUserMsg" },			// pfnRegUserMsg
+ 	{ mFALSE,  9,	api_caller_void_args_pf,	"AnimationAutomove" },		// pfnAnimationAutomove
+ 	{ mFALSE,  9,	api_caller_void_args_pi2p,	"GetBonePosition" },		// pfnGetBonePosition
+-	{ mFALSE,  9,	api_caller_uint_args_p,		"FunctionFromName" },		// pfnFunctionFromName
+-	{ mFALSE,  9,	api_caller_ptr_args_ui,		"NameForFunction" },		// pfnNameForFunction
++	{ mFALSE,  9,	api_caller_ptr_args_p,		"FunctionFromName" },		// pfnFunctionFromName
++	{ mFALSE,  9,	api_caller_ptr_args_p,		"NameForFunction" },		// pfnNameForFunction
+ 	{ mFALSE,  9,	api_caller_void_args_pip,	"ClientPrintf" },		// pfnClientPrintf
+ 	{ mFALSE,  9,	api_caller_void_args_p,		"ServerPrint" },		// pfnServerPrint
+ 	{ mFALSE,  13,	api_caller_ptr_args_void,	"Cmd_Args" },			// pfnCmd_Args
+diff --git a/metamod/engine_api.cpp b/metamod/engine_api.cpp
+index f51866d..52bcc04 100644
+--- a/metamod/engine_api.cpp
++++ b/metamod/engine_api.cpp
+@@ -493,17 +493,17 @@ static unsigned long mm_FunctionFromName( const char *pName ) {
+ 	RETURN_API(unsigned long)
+ }
+ #else
+-static uint32 mm_FunctionFromName( const char *pName ) {
+-	META_ENGINE_HANDLE(uint32, 0, FN_FUNCTIONFROMNAME, pfnFunctionFromName, p, (pName));
+-	RETURN_API(uint32)
++static void *mm_FunctionFromName( const char *pName ) {
++	META_ENGINE_HANDLE(void *, NULL, FN_FUNCTIONFROMNAME, pfnFunctionFromName, p, (pName));
++	RETURN_API(void *)
+ }
+ #endif
+ #ifdef HLSDK_3_2_OLD_EIFACE
+ static const char *mm_NameForFunction( unsigned long function ) {
+ #else
+-static const char *mm_NameForFunction( uint32 function ) {
++static const char *mm_NameForFunction( void *function ) {
+ #endif
+-	META_ENGINE_HANDLE(const char *, NULL, FN_NAMEFORFUNCTION, pfnNameForFunction, ui, (function));
++	META_ENGINE_HANDLE(const char *, NULL, FN_NAMEFORFUNCTION, pfnNameForFunction, p, (function));
+ 	RETURN_API(const char *)
+ }
+ 
+diff --git a/metamod/engineinfo.cpp b/metamod/engineinfo.cpp
+index f9e575e..7b7bd8c 100644
+--- a/metamod/engineinfo.cpp
++++ b/metamod/engineinfo.cpp
+@@ -72,6 +72,13 @@ bool DLLINTERNAL EngineInfo::check_for_engine_module( const char* _pName )
+ #else /* _WIN32 */
+ 
+ 	const char* pType;
++#ifdef __ANDROID__
++	const char *base = strrchr(_pName, '/');
++	if (strcmp(base ? base + 1 : _pName, "libxash.so") == 0) {
++		strcpy(m_type, "xash");
++		return true;
++	}
++#endif
+ 
+ 
+ 	size = strlen( _pName );
+@@ -292,6 +299,11 @@ int DLLINTERNAL EngineInfo::phdr_dladdr( void* _pMem )
+ 
+ int DLLINTERNAL EngineInfo::phdr_r_debug( void )
+ {
++#ifdef __ANDROID__
++	// bionic doesn't export the _DYNAMIC symbol; the dladdr-based
++	// method above is used instead.
++	return NOTFOUND;
++#else
+ 	ElfW(Dyn)* pDyn; 
+ 	struct r_debug* pr_debug;
+ 	struct link_map* pMap;
+@@ -322,12 +334,14 @@ int DLLINTERNAL EngineInfo::phdr_r_debug( void )
+ 
+ 			pMap = pMap->l_next;
+ 		} while ( NULL != pMap );
+-        
++	       
+ 	}
+ 
+ 	return NOTFOUND;
++#endif /* __ANDROID__ */
+ }
+ 
++
+ void DLLINTERNAL EngineInfo::set_code_range( void* _pBase, ElfW(Phdr)* _pPhdr )
+ {
+ 	unsigned char* pBase = (unsigned char*)_pBase;
+@@ -370,7 +384,7 @@ int DLLINTERNAL EngineInfo::initialise( enginefuncs_t* _pFuncs )
+ 	}
+ 
+ 	// If we have a refererence pointer we try to use it first.
+-	if ( 0 != phdr_dladdr(_pFuncs) ) {
++	if ( 0 != phdr_dladdr(_pFuncs ? (void *)_pFuncs->pfnAlertMessage : NULL) ) {
+ 		ret = phdr_r_debug();
+ 	}
+ 
+diff --git a/metamod/h_export.cpp b/metamod/h_export.cpp
+index 82699b3..551fb63 100644
+--- a/metamod/h_export.cpp
++++ b/metamod/h_export.cpp
+@@ -86,9 +86,8 @@ engine_t Engine;
+ C_DLLEXPORT void WINAPI GiveFnptrsToDll(enginefuncs_t *pengfuncsFromEngine, 
+ 		globalvars_t *pGlobals)
+ {
+-#ifdef linux
+-	metamod_handle = get_module_handle_of_memptr((void*)&g_engfuncs);
+-#endif
++// No self-dlopen reference: Android uses the physics export, not a dlsym hook.
++	metamod_handle = NULL;
+ 	gpGlobals = pGlobals;
+ 	Engine.funcs = &g_engfuncs;
+ 	Engine.globals = pGlobals;
+diff --git a/metamod/meta_eiface.cpp b/metamod/meta_eiface.cpp
+index 5328b94..007382e 100644
+--- a/metamod/meta_eiface.cpp
++++ b/metamod/meta_eiface.cpp
+@@ -250,8 +250,8 @@ meta_enginefuncs_t::meta_enginefuncs_t(
+ 	int              (*_pfnRegUserMsg)                      (const char*, int),
+ 	void             (*_pfnAnimationAutomove)               (const edict_t*, float),
+ 	void             (*_pfnGetBonePosition)                 (const edict_t*, int, float*, float* ),
+-	uint32           (*_pfnFunctionFromName)                (const char*),
+-	const char*      (*_pfnNameForFunction)                 (uint32),
++	void *           (*_pfnFunctionFromName)                (const char*),
++	const char*      (*_pfnNameForFunction)                 (void *),
+ 	void             (*_pfnClientPrintf)                    (edict_t*, PRINT_TYPE, const char*),
+ 	void             (*_pfnServerPrint)                     (const char*),
+ 	const char*      (*_pfnCmd_Args)                        (void),
+@@ -504,8 +504,11 @@ meta_enginefuncs_t::meta_enginefuncs_t(
+ 
+ void HL_enginefuncs_t::initialise_interface( enginefuncs_t *_pFuncs )
+ {
+-	set_from( _pFuncs );
+-
++	memset(static_cast<enginefuncs_t *>(this), 0, sizeof(enginefuncs_t));
++	// Xash has one extra pointer after pfnEngCheckParm, not sixteen.
++	memcpy(static_cast<enginefuncs_t *>(this), _pFuncs,
++		offsetof(enginefuncs_t, extra_functions) + sizeof(void *));
++	
+ 	// Now the pfnAlertMessage is available and we trust it to be a valid
+ 	// pointer, so flush the message buffer.
+ 	flush_ALERT_buffer();
+diff --git a/metamod/meta_eiface.h b/metamod/meta_eiface.h
+index 08a6a7a..4f431bb 100644
+--- a/metamod/meta_eiface.h
++++ b/metamod/meta_eiface.h
+@@ -267,8 +267,8 @@ struct meta_enginefuncs_t : public enginefuncs_t {
+ 		int              (*_pfnRegUserMsg)                      (const char*, int),
+ 		void             (*_pfnAnimationAutomove)               (const edict_t*, float),
+ 		void             (*_pfnGetBonePosition)                 (const edict_t*, int, float*, float* ),
+-		uint32           (*_pfnFunctionFromName)                (const char*),
+-		const char*      (*_pfnNameForFunction)                 (uint32),
++		void *           (*_pfnFunctionFromName)                (const char*),
++		const char*      (*_pfnNameForFunction)                 (void *),
+ 		void             (*_pfnClientPrintf)                    (edict_t*, PRINT_TYPE, const char*),
+ 		void             (*_pfnServerPrint)                     (const char*),
+ 		const char*      (*_pfnCmd_Args)                        (void),
+diff --git a/metamod/metamod.cpp b/metamod/metamod.cpp
+index 70e8c6a..8f40ace 100644
+--- a/metamod/metamod.cpp
++++ b/metamod/metamod.cpp
+@@ -35,6 +35,8 @@
+  */
+ 
+ #include <malloc.h>				// malloc, etc
++#include <stdlib.h>
++#include <unistd.h>
+ #include <errno.h>				// errno, etc
+ 
+ #include <extdll.h>				// always
+@@ -94,7 +96,7 @@ int metamod_not_loaded = 0;
+ // Very first metamod function that's run.
+ // Do startup operations...
+ int DLLINTERNAL metamod_startup(void) {	
+-	char *cp, *mmfile=NULL, *cfile=NULL;
++	const char *mmfile=NULL;
+ 
+ 	META_CONS("   ");
+ 	META_CONS("   %s version %s Copyright (c) 2001-%s %s", VNAME, VVERSION, COPYRIGHT_YEAR, VAUTHOR);
+@@ -149,47 +151,22 @@ int DLLINTERNAL metamod_startup(void) {
+ 
+ 	// Init default values
+ 	Config->init(global_options);
+-	// Find config file
+-	cfile=CONFIG_INI;
+-	if((cp=LOCALINFO("mm_configfile")) && *cp != '\0') {
+-		META_LOG("Configfile specified via localinfo: %s", cp);
+-		if(valid_gamedir_file(cp))
+-			cfile=cp;
+-		else
+-			META_WARNING("Empty/missing config.ini file: %s; falling back to %s",
+-					cp, cfile);
+-	}
+-	// Load config file
+-	if(valid_gamedir_file(cfile))
+-		Config->load(cfile);
+-	else
+-		META_DEBUG(2, ("No config.ini file found: %s", CONFIG_INI));
+-
+-	// Now, override config options with localinfo commandline options.
+-	if((cp=LOCALINFO("mm_debug")) && *cp != '\0') {
+-		META_LOG("Debuglevel specified via localinfo: %s", cp);
+-		Config->set("debuglevel", cp);
+-	}
+-	if((cp=LOCALINFO("mm_gamedll")) && *cp != '\0') {
+-		META_LOG("Gamedll specified via localinfo: %s", cp);
+-		Config->set("gamedll", cp);
++	// Stage 1 is deliberately isolated from existing add-ons and overrides.
++	char bundled[PATH_MAX];
++	const char *libdir = getenv("XASH3D_GAMELIBDIR");
++	if (strcmp(GameDLL.name, "cstrike") || !libdir || libdir[0] != '/') {
++		META_ERROR("CS16 stage 1 requires cstrike and XASH3D_GAMELIBDIR");
++		return 0;
+ 	}
+-	if((cp=LOCALINFO("mm_pluginsfile")) && *cp != '\0') {
+-		META_LOG("Pluginsfile specified via localinfo: %s", cp);
+-		Config->set("plugins_file", cp);
+-	}
+-	if((cp=LOCALINFO("mm_execcfg")) && *cp != '\0') {
+-		META_LOG("Execcfg specified via localinfo: %s", cp);
+-		Config->set("exec_cfg", cp);
+-	}
+-	if((cp=LOCALINFO("mm_autodetect")) && *cp != '\0') {
+-		META_LOG("Autodetect specified via localinfo: %s", cp);
+-		Config->set("autodetect", cp);
+-	}
+-	if((cp=LOCALINFO("mm_clientmeta")) && *cp != '\0') {
+-		META_LOG("Clientmeta specified via localinfo: %s", cp);
+-		Config->set("clientmeta", cp);
++	int len = snprintf(bundled, sizeof(bundled), "%s/%s", libdir, CS16_STAGE1_GAMEDLL);
++	if (len < 0 || (size_t)len >= sizeof(bundled) || !valid_gamedir_file(bundled)) {
++		META_ERROR("CS16 stage 1: bundled ReGameDLL not found");
++		return 0;
+ 	}
++	Config->set("gamedll", bundled);
++	Config->set("autodetect", "no");
++	Config->set("plugins_file", "/dev/null");
++	META_LOG("CS16 stage 1: using %s (no automatic plugins)", bundled);
+ 
+ 
+ 	// Check for an initial debug level, since cfg files don't get exec'd
+@@ -265,31 +242,8 @@ int DLLINTERNAL metamod_startup(void) {
+ 		// Exit on failure here?  Dunno...
+ 	}
+ 
+-	// Allow for commands to metamod plugins at startup.  Autoexec.cfg is
+-	// read too early, and server.cfg is read too late.
+-	//
+-	// Only attempt load if the file appears to exist and be non-empty, to
+-	// avoid confusing users with "couldn't exec exec.cfg" console
+-	// messages.
+-	if(valid_gamedir_file(Config->exec_cfg))
+-		mmfile=Config->exec_cfg;
+-	else if(valid_gamedir_file(OLD_EXEC_CFG))
+-		mmfile=OLD_EXEC_CFG;
+-	else
+-		mmfile=NULL;
+-	
+-	if(mmfile) {
+-		if(mmfile[0]=='/')
+-			META_WARNING("Cannot exec absolute pathnames: %s", mmfile);
+-		else {
+-			char cmd[NAME_MAX];
+-			META_LOG("Exec'ing metamod exec.cfg: %s...", mmfile);
+-			safevoid_snprintf(cmd, sizeof(cmd), "exec %s\n", mmfile);
+-			SERVER_COMMAND(cmd);
+-		}
+-	}
+-	
+ 	return(1);
++
+ }
+ 
+ // Set initial GameDLL fields (name, gamedir).
+@@ -373,6 +327,7 @@ mBOOL DLLINTERNAL meta_load_gamedll(void) {
+ 	// so that any plugin loaded later can catch what they need to.
+ 	if((pfn_give_engfuncs = (GIVE_ENGINE_FUNCTIONS_FN) DLSYM(GameDLL.handle, "GiveFnptrsToDll")))
+ 	{
++			meta_engfuncs.extra_functions[0] = Engine.funcs->extra_functions[0];
+ 			pfn_give_engfuncs(&meta_engfuncs, gpGlobals);
+ 			META_DEBUG(3, ("dll: Game '%s': Called GiveFnptrsToDll", 
+ 						GameDLL.name));
+@@ -457,3 +412,12 @@ mBOOL DLLINTERNAL meta_load_gamedll(void) {
+ 	META_LOG("Game DLL for '%s' loaded successfully", GameDLL.desc);
+ 	return(mTRUE);
+ }
++
++// The engine unlinks game cvars and commands before unloading Metamod.
++__attribute__((destructor)) static void cs16_close_game_library(void)
++{
++	if (GameDLL.handle) {
++		DLCLOSE(GameDLL.handle);
++		GameDLL.handle = NULL;
++	}
++}
+diff --git a/metamod/osdep_detect_gamedll_linux.cpp b/metamod/osdep_detect_gamedll_linux.cpp
+index 8eb8f29..9524bfd 100644
+--- a/metamod/osdep_detect_gamedll_linux.cpp
++++ b/metamod/osdep_detect_gamedll_linux.cpp
+@@ -56,6 +56,7 @@ static void signal_handler_sigsegv(int) {
+ 	 * GLIBC 2.11+ intercept longjmp with __longjmp_chk. However we want
+ 	 * binary compability with older versions of GLIBC.
+ 	 */
++#if defined(__GLIBC__) && (defined(__amd64__) || defined(__i386__))
+ #ifdef __amd64__
+ 	__asm__ volatile(".symver __longjmp_chk,longjmp@GLIBC_2.2.5"
+ 			 :
+@@ -67,6 +68,8 @@ static void signal_handler_sigsegv(int) {
+ 			 :"r"(&signal_jmp_buf)
+ 			 :"memory");
+ #endif /*__amd64__*/
++#endif /* __GLIBC__ */
++
+ 	longjmp(signal_jmp_buf, 1);
+ }
+ 
+diff --git a/metamod/osdep_linkent_linux.cpp b/metamod/osdep_linkent_linux.cpp
+index 328ba9c..17c49b5 100644
+--- a/metamod/osdep_linkent_linux.cpp
++++ b/metamod/osdep_linkent_linux.cpp
+@@ -29,206 +29,9 @@
+  *
+  */
+ 
+-#include <extdll.h>		// always
+-
+-#ifndef __USE_GNU
+-#define __USE_GNU
+-#endif
+-
+-#include <dlfcn.h>
+-#include <sys/mman.h>
+-#define PAGE_SIZE 4096UL
+-#define PAGE_MASK (~(PAGE_SIZE-1))
+-#define PAGE_ALIGN(addr) (((addr)+PAGE_SIZE-1)&PAGE_MASK)
+-#include <pthread.h>
+-#include <link.h>
+-
++#include <extdll.h>
+ #include "osdep.h"
+-#include "osdep_p.h"
+-#include "log_meta.h"			// META_LOG, etc
+-#include "support_meta.h"
+-
+-//
+-// Linux code for dynamic linkents
+-//  -- by Jussi Kivilinna
+-//
+-
+-//opcode, e9, + sizeof pointer
+-#define BYTES_SIZE (1 + sizeof(void*))
+-
+-typedef void * (*dlsym_func)(void * module, const char * funcname);
+-
+-static void * gamedll_module_handle = 0;
+-static void * metamod_module_handle = 0;
+-
+-//pointer to original dlsym
+-static dlsym_func dlsym_original;
+-
+-//contains jmp to replacement_dlsym @dlsym_original
+-static unsigned char dlsym_new_bytes[BYTES_SIZE];
+-
+-//contains original bytes of dlsym
+-static unsigned char dlsym_old_bytes[BYTES_SIZE];
+-
+-//Mutex for our protection
+-static pthread_mutex_t mutex_replacement_dlsym = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+-
+-//constructs new jmp forwarder
+-inline void construct_jmp_instruction(void *x, void *place, void* target)
+-{
+-	((unsigned char *)x)[0] = 0xe9;
+-	*(unsigned long *)((char *)x + 1) = (unsigned long)target - ((unsigned long)place + 5);
+-}
+-
+-//checks if pointer x points to jump forwarder
+-inline bool is_code_trampoline_jmp_opcode(void *x) 
+-{ 
+-	return (((unsigned char *)x)[0] == 0xff || ((unsigned char *)x)[1] == 0x25); 
+-}
+-
+-//extracts pointer from "jmp dword ptr[pointer]"
+-inline void * extract_function_pointer_from_trampoline_jmp(void *x)
+-{
+-	return (**(void***)((char *)(x) + 2));
+-}
+-
+-//
+-//restores old dlsym
+-//
+-inline void DLLINTERNAL restore_original_dlsym(void)
+-{
+-	//Copy old dlsym bytes back
+-	memcpy((void*)dlsym_original, dlsym_old_bytes, BYTES_SIZE);
+-}
+-
+-//
+-//resets new dlsym
+-//
+-inline void DLLINTERNAL reset_dlsym_hook(void)
+-{
+-	//Copy new dlsym bytes back
+-	memcpy((void*)dlsym_original, dlsym_new_bytes, BYTES_SIZE);
+-}
+-
+-//
+-// Replacement dlsym function
+-//
+-static void * __replacement_dlsym(void * module, const char * funcname)
+-{
+-	//these are needed in case dlsym calls dlsym, default one doesn't do
+-	//it but some LD_PRELOADed library that hooks dlsym might actually
+-	//do so.
+-	static int is_original_restored = 0;
+-	int was_original_restored = is_original_restored;
+-	
+-	//Lock before modifing original dlsym
+-	pthread_mutex_lock(&mutex_replacement_dlsym);
+-	
+-	//restore old dlsym
+-	if(!is_original_restored)
+-	{
+-		restore_original_dlsym();
+-		
+-		is_original_restored = 1;
+-	}
+-		
+-	//check if we should hook this call
+-	if(module != metamod_module_handle || !metamod_module_handle || !gamedll_module_handle)
+-	{
+-		//no metamod/gamedll module? should we remove hook now?
+-		void * retval = dlsym_original(module, funcname);
+-		
+-		if(metamod_module_handle && gamedll_module_handle)
+-		{
+-			if(!was_original_restored)
+-			{
+-				//reset dlsym hook
+-				reset_dlsym_hook();
+-				
+-				is_original_restored = 0;
+-			}
+-		}
+-		else
+-		{
+-			//no metamod/gamedll module? should we remove hook now by not reseting it back?
+-		}
+-		
+-		//unlock
+-		pthread_mutex_unlock(&mutex_replacement_dlsym);
+-		
+-		return(retval);
+-	}
+-	
+-	//dlsym on metamod module
+-	void * func = dlsym_original(module, funcname);
+-	
+-	if(!func)
+-	{
+-		//function not in metamod module, try gamedll
+-		func = dlsym_original(gamedll_module_handle, funcname);
+-	}
+-	
+-	if(!was_original_restored)
+-	{
+-		//reset dlsym hook
+-		reset_dlsym_hook();
+-		
+-		is_original_restored = 0;
+-	}
+-	
+-	//unlock
+-	pthread_mutex_unlock(&mutex_replacement_dlsym);
+-	
+-	return(func);
+-}
++#include "linkent.h"
+ 
+-//
+-// Initialize
+-//
+-int DLLINTERNAL init_linkent_replacement(DLHANDLE MetamodHandle, DLHANDLE GameDllHandle)
+-{
+-	metamod_module_handle = MetamodHandle;
+-	gamedll_module_handle = GameDllHandle;
+-	
+-	// dlsym is already known to be pointing to valid function, we loaded gamedll using it earlier!
+-	void * sym_ptr = (void*)&dlsym;
+-	while(is_code_trampoline_jmp_opcode(sym_ptr)) {
+-		sym_ptr = extract_function_pointer_from_trampoline_jmp(sym_ptr);
+-	}
+-	
+-	dlsym_original = (dlsym_func)sym_ptr;
+-	
+-	//Backup old bytes of "dlsym" function
+-	memcpy(dlsym_old_bytes, (void*)dlsym_original, BYTES_SIZE);
+-	
+-	//Construct new bytes: "jmp offset[replacement_sendto] @ sendto_original"
+-	construct_jmp_instruction((void*)&dlsym_new_bytes[0], (void*)dlsym_original, (void*)&__replacement_dlsym);
+-	
+-	//Check if bytes overlap page border.	
+-	unsigned long start_of_page = PAGE_ALIGN((long)dlsym_original) - PAGE_SIZE;
+-	unsigned long size_of_pages = 0;
+-	
+-	if((unsigned long)dlsym_original + BYTES_SIZE > PAGE_ALIGN((unsigned long)dlsym_original))
+-	{
+-		//bytes are located on two pages
+-		size_of_pages = PAGE_SIZE*2;
+-	}
+-	else
+-	{
+-		//bytes are located entirely on one page.
+-		size_of_pages = PAGE_SIZE;
+-	}
+-	
+-	//Remove PROT_READ restriction
+-	if(mprotect((void*)start_of_page, size_of_pages, PROT_READ|PROT_WRITE|PROT_EXEC))
+-	{
+-		META_ERROR("Couldn't initialize dynamic linkents, mprotect failed: %i.  Exiting...", errno);
+-		return(0);
+-	}
+-	
+-	//Write our own jmp-forwarder on "dlsym"
+-	reset_dlsym_hook();
+-		
+-	//done
+-	return(1);
+-}
++// Xash resolves missing entity exports through Server_GetPhysicsInterface.
++int DLLINTERNAL init_linkent_replacement(DLHANDLE, DLHANDLE) { return 1; }
+diff --git a/metamod/support_meta.h b/metamod/support_meta.h
+index 3b9028d..7d7a815 100644
+--- a/metamod/support_meta.h
++++ b/metamod/support_meta.h
+@@ -155,7 +155,7 @@ char * DLLINTERNAL full_gamedir_path(const char *path, char *fullpath);
+ // stripping off the leading "len" characters.  Useful for things like
+ // turning 'pfnClientCommand' into "ClientCommand" so we don't have to
+ // specify strings used for all the debugging/log messages.
+-#define STRINGIZE(name, len)		#name+len
++#define STRINGIZE(name, len)		(char *)(#name+len)
+ 
+ 
+ // Max description length for plugins.ini and other places.
+diff --git a/metamod/xash_exports.cpp b/metamod/xash_exports.cpp
+new file mode 100644
+index 0000000..2174b93
+--- /dev/null
++++ b/metamod/xash_exports.cpp
+@@ -0,0 +1,131 @@
++// vi: set ts=4 sw=4 :
++// xash_exports.cpp - Xash3D-specific server-library exports for metamod.
++//
++// The Xash3D FWGS engine resolves several optional interfaces DIRECTLY on the
++// server library handle (svgame.hInstance) using dlsym():
++//
++//   - Server_GetPhysicsInterface  (physics_interface_t: SV_CreateEntity, ...)
++//   - Server_GetBlendingInterface (studio model blending interface)
++//   - per-classname entity spawn functions (worldspawn, info_player_start, ...)
++//
++// When metamod is loaded as the server library, these lookups hit METAMOD,
++// not the real game DLL.  The entity spawn mechanism on Xash3D Android works
++// like this: dlsym(svgame.hInstance, classname) fails -> engine falls back to
++// svgame.physFuncs.SV_CreateEntity (filled via Server_GetPhysicsInterface),
++// which in turn dlsym's the classname export inside the real game DLL.
++//
++// If metamod does not forward Server_GetPhysicsInterface, physFuncs stays
++// empty, NO entity can be spawned ("No spawn function for ..." spam) and
++// g_pGameRules stays NULL, which crashes the server on first
++// CHalfLifeMultiplay::ServerActivate (NULL->ReadMultiplayCvars, this+0x54).
++//
++// On desktop x86 metamod-P covers this with the dlsym hook
++// (osdep_linkent_linux), which is disabled on Android/aarch64, so plain
++// pass-through exports are used here instead: they forward the engine's call
++// verbatim to the game DLL (e.g. the YaPB proxy, which implements the
++// physics interface on top of ReGameDLL).
++
++#include <dlfcn.h>
++
++#include "extdll.h"                     // always
++#include "h_export.h"           // me / export macros
++#include "metamod.h"            // GameDLL, etc
++#include "log_meta.h"           // META_LOG / META_WARNING
++#include "osdep_p.h"
++#include "engine_api.h"            // platform helpers
++
++// Opaque pass-through signatures (the real implementations validate the
++// version and fill the structures; we never touch the contents ourselves).
++typedef int (*PHYSICAPI_PASS)(int version, void *physics_api, void *table);
++typedef int (*BLENDIFACE_PASS)(int version, void **ppinterface, void *pstudio,
++                                float *rotationmatrix, float *bonetransform);
++
++static void *gamedll_resolve(const char *name) {
++        if(!GameDLL.handle) {
++                META_WARNING("dll: game DLL not loaded yet; cannot resolve '%s'", name);
++                return(NULL);
++        }
++        return(dlsym(GameDLL.handle, name));
++}
++
++// ---------------------------------------------------------------------------
++// Xash3D custom physics interface.
++//
++// The ENGINE fills svgame.physFuncs from this export. The real game DLL
++// (hl / ReGameDLL) usually does NOT export Server_GetPhysicsInterface at
++// all, so blindly forwarding the call is useless: the engine would zero
++// physFuncs and every map entity would die with
++// "No spawn function for ...".
++//
++// Instead we provide our OWN SV_CreateEntity which dlsym's the per-classname
++// spawn export (worldspawn, info_player_start, ...) inside the game DLL —
++// exactly what metamod-fwgs' osdep_linkent_xash.cpp does, adapted for
++// metamod-P. All other physFuncs stay NULL (engine built-ins are used).
++// ---------------------------------------------------------------------------
++#ifndef SV_PHYSICS_INTERFACE_VERSION
++#define SV_PHYSICS_INTERFACE_VERSION 6
++#endif
++
++typedef void (*mm_linkentity_func)( entvars_t *pev );
++
++// Leading fields of the engine's physics_interface_t (see hlsdk physint.h).
++// Everything after SV_CreateEntity may differ between engine builds, so only
++// these two are written; the engine zeroes the remainder before the call.
++struct mm_physics_interface_head {
++        int version;
++        int (*SV_CreateEntity)( edict_t *pent, const char *szName );
++};
++
++static int mm_DispatchCreateEntity( edict_t *pent, const char *szName ) {
++        mm_linkentity_func spawn;
++
++        if(!GameDLL.handle)
++                return(-1);
++
++        spawn = (mm_linkentity_func) dlsym(GameDLL.handle, szName);
++        if(!spawn)
++                return(-1);
++
++        spawn(g_engfuncs.pfnGetVarsOfEnt(pent));
++        return(0);      // handled
++}
++
++extern "C" __attribute__((visibility("default")))
++int Server_GetPhysicsInterface(int version, void *physics_api, void *table) {
++        mm_physics_interface_head *iface = (mm_physics_interface_head *) table;
++
++        (void) physics_api;
++
++        if(!iface || version != SV_PHYSICS_INTERFACE_VERSION)
++                return(0);
++
++        if(!GameDLL.handle) {
++                META_WARNING("dll: game DLL not loaded yet; cannot provide physics interface");
++                return(0);
++        }
++
++        PHYSICAPI_PASS real = (PHYSICAPI_PASS)dlsym(GameDLL.handle, "Server_GetPhysicsInterface");
++        if (real) {
++                if (!real(version, physics_api, table))
++                        return(0);
++                if (iface->SV_CreateEntity)
++                        return(1);
++        }
++        iface->version = SV_PHYSICS_INTERFACE_VERSION;
++        iface->SV_CreateEntity = &mm_DispatchCreateEntity;
++        META_LOG("dll: provided Xash3D physics interface (SV_CreateEntity -> game dll exports)");
++        return(1);
++}
++
++// Xash3D/GoldSrc studio blending interface (server-side model animation).
++extern "C" __attribute__((visibility("default")))
++int Server_GetBlendingInterface(int version, void **ppinterface, void *pstudio,
++                float *rotationmatrix, float *bonetransform) {
++        void *fn= gamedll_resolve("Server_GetBlendingInterface");
++
++        if(!fn)
++                return(0);
++
++        return(((BLENDIFACE_PASS) fn)(version, ppinterface, pstudio,
++                                        rotationmatrix, bonetransform));
++}

@@ -16,6 +16,8 @@ public class CZeroActivity extends Activity {
 
         // Uses the command line saved from the CS16Client menu.
         String argv = EngineLauncher.buildArgs(this, EngineLauncher.savedArgs(this));
+        // The experimental Metamod-P target is built for cstrike, not czero.
+        argv = argv.replaceAll("(?i)(?<!\\S)-dll\\s+(?:\"@metamod\"|@metamod)(?!\\S)", "").trim();
         EngineLauncher.refreshXashDir(this);
         EngineLauncher.ensureStuffCmds("czero", argv);
         if (!TouchSettings.writeCfg(this, "czero")) {
