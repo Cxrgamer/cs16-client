@@ -18,6 +18,7 @@ endif()
 option(BUILD_CLIENT "Build client library." ON)
 option(BUILD_MAINUI "Build menu library." ON)
 option(BUILD_SERVER "Build server library." ON)
+option(BUILD_METAMOD_R_STAGE1 "Build experimental Android Metamod-R (FWGS port)." ON)
 option(ENABLE_YY_THUNKS "Enable YY-Thunks for Windows XP compatibility." ON)
 
 set(GAME_DIR "cstrike" CACHE STRING "Game directory name.")
@@ -77,6 +78,11 @@ if(BUILD_SERVER)
 	set(XASH_COMPAT ON CACHE BOOL "" FORCE)
 	add_subdirectory(3rdparty/ReGameDLL_CS)
 	yy_thunks_apply(regamedll)
+
+	if(ANDROID AND BUILD_METAMOD_R_STAGE1 AND
+		(ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "armeabi-v7a"))
+		add_subdirectory(cmake/metamod-r)
+	endif()
 endif()
 
 if(BUILD_MAINUI)

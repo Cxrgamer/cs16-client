@@ -1,0 +1,581 @@
+diff --git a/metamod/include/engine/eiface.h b/metamod/include/engine/eiface.h
+index 23f146c..3dc6e4f 100644
+--- a/metamod/include/engine/eiface.h
++++ b/metamod/include/engine/eiface.h
+@@ -183,8 +183,8 @@ typedef struct enginefuncs_s
+ 	int			(*pfnRegUserMsg)			(const char *pszName, int iSize);
+ 	void		(*pfnAnimationAutomove)		(const edict_t* pEdict, float flTime);
+ 	void		(*pfnGetBonePosition)		(const edict_t* pEdict, int iBone, float *rgflOrigin, float *rgflAngles );
+-	uint32 (*pfnFunctionFromName)	( const char *pName );
+-	const char *(*pfnNameForFunction)		( uint32 function );
++	void *(*pfnFunctionFromName)	( const char *pName );
++	const char *(*pfnNameForFunction)		( void *function );
+ 	void		(*pfnClientPrintf)			( edict_t* pEdict, PRINT_TYPE ptype, const char *szMsg ); // JOHN: engine callbacks so game DLL can print messages to individual clients
+ 	void		(*pfnServerPrint)			( const char *szMsg );
+ 	const char *(*pfnCmd_Args)				( void );		// these 3 added 
+diff --git a/metamod/include/engine/physint.h b/metamod/include/engine/physint.h
+index d5baeea..47eb336 100644
+--- a/metamod/include/engine/physint.h
++++ b/metamod/include/engine/physint.h
+@@ -168,6 +168,7 @@ typedef struct physics_interface_s
+ 	void		*(*SV_HullForBsp)( edict_t *ent, const float *mins, const float *maxs, float *offset );
+ 	// handle player custom think function
+ 	int		(*SV_PlayerThink)( edict_t *ent, float frametime, double time );
++	qboolean (*pfnVoiceData)(int client, unsigned int frames, unsigned int size, qboolean loopback, const char *received);
+ } physics_interface_t;
+ 
+ #endif//PHYSINT_H
+diff --git a/metamod/src/dllapi.cpp b/metamod/src/dllapi.cpp
+index 483a104..bf9ef04 100644
+--- a/metamod/src/dllapi.cpp
++++ b/metamod/src/dllapi.cpp
+@@ -10,8 +10,7 @@ static void MM_POST_HOOK EXT_FUNC mm_GameShutdown()
+ 		g_plugins->unload_all();
+ 
+ 	g_meta_extdll.unload();
+-	g_GameDLL.sys_module.unload();
+-	g_engine.sys_module.unload();
++	// The real GameDLL stays mapped until Metamod is unloaded.
+ 
+ }
+ 
+@@ -59,7 +58,7 @@ static void EXT_FUNC mm_ServerDeactivate()
+ 	// from the previous map.  It's also called right before shutdown,
+ 	// which means whenever hlds quits, it'll reload the plugins just
+ 	// before it exits, which is rather silly, but oh well.
+-	g_plugins->refresh(PT_CHANGELEVEL); // <- callbacks rebuilded (!)
++	// Stage 1 deliberately has no auto-loaded plugins.
+ 	g_plugins->unpause_all();
+ 	// g_plugins->retry_all(PT_CHANGELEVEL);
+ 	g_players.clear_all_cvar_queries();
+@@ -414,6 +413,8 @@ NEW_DLL_FUNCTIONS *pHookedNewDllFunctions = &sNewFunctionTable;
+ // GetAPI or not..
+ C_DLLEXPORT int GetEntityAPI(DLL_FUNCTIONS *pFunctionTable, int interfaceVersion)
+ {
++	if (!g_metamod_active)
++		return FALSE;
+ 	META_DEBUG(3, "called: GetEntityAPI; version=%d", interfaceVersion);
+ 	if (!pFunctionTable) {
+ 		META_ERROR("GetEntityAPI called with null pFunctionTable");
+@@ -430,6 +431,8 @@ C_DLLEXPORT int GetEntityAPI(DLL_FUNCTIONS *pFunctionTable, int interfaceVersion
+ 
+ C_DLLEXPORT int GetEntityAPI2(DLL_FUNCTIONS *pFunctionTable, int *interfaceVersion)
+ {
++	if (!g_metamod_active)
++		return FALSE;
+ 	META_DEBUG(3, "called: GetEntityAPI2; version=%d", *interfaceVersion);
+ 
+ 	if (!pFunctionTable) {
+@@ -449,6 +452,8 @@ C_DLLEXPORT int GetEntityAPI2(DLL_FUNCTIONS *pFunctionTable, int *interfaceVersi
+ 
+ C_DLLEXPORT int GetNewDLLFunctions(NEW_DLL_FUNCTIONS *pNewFunctionTable, int *interfaceVersion)
+ {
++	if (!g_metamod_active)
++		return FALSE;
+ 	META_DEBUG(6, "called: GetNewDLLFunctions; version=%d", *interfaceVersion);
+ 
+ #if 0
+diff --git a/metamod/src/engine_api.cpp b/metamod/src/engine_api.cpp
+index 7661933..197451f 100644
+--- a/metamod/src/engine_api.cpp
++++ b/metamod/src/engine_api.cpp
+@@ -469,12 +469,12 @@ static void mm_GetBonePosition(const edict_t *pEdict, int iBone, float *rgflOrig
+ 	meta_call_void(&enginefuncs_t::pfnGetBonePosition, engineapi_target(g_engineapi_info.pfnGetBonePosition), pEdict, iBone, rgflOrigin, rgflAngles);
+ }
+ 
+-static uint32 mm_FunctionFromName(const char *pName)
++static void *mm_FunctionFromName(const char *pName)
+ {
+-	return meta_call<uint32>(&enginefuncs_t::pfnFunctionFromName, engineapi_target(g_engineapi_info.pfnFunctionFromName), 0, pName);
++	return meta_call<void *>(&enginefuncs_t::pfnFunctionFromName, engineapi_target(g_engineapi_info.pfnFunctionFromName), nullptr, pName);
+ }
+ 
+-static const char *mm_NameForFunction(uint32 function)
++static const char *mm_NameForFunction(void *function)
+ {
+ 	return meta_call<const char *>(&enginefuncs_t::pfnNameForFunction, engineapi_target(g_engineapi_info.pfnNameForFunction), NULL, function);
+ }
+diff --git a/metamod/src/h_export.cpp b/metamod/src/h_export.cpp
+index e381489..52a1e43 100644
+--- a/metamod/src/h_export.cpp
++++ b/metamod/src/h_export.cpp
+@@ -16,10 +16,7 @@ void WINAPI GiveFnptrsToDll(enginefuncs_t* pengfuncsFromEngine, globalvars_t* pG
+ 	g_engine.funcs = &g_engfuncs;
+ 	g_engine.globals = pGlobals;
+ 	g_engfuncs = *pengfuncsFromEngine;
+-	g_metamod_module.load(&g_engfuncs);
+-	g_engine.sys_module.load(pengfuncsFromEngine);
+-
+-	g_engfuncs = *pengfuncsFromEngine;
++	// No self-dlopen or ReHLDS module lookup: Xash provides its own engine API.
+ 	flush_ALERT_buffer();
+ 	// NOTE!  Have to call logging function _after_ initialising g_engfuncs, so
+ 	// that g_engfuncs.pfnAlertMessage() can be resolved properly, heh. :)
+diff --git a/metamod/src/metamod.cpp b/metamod/src/metamod.cpp
+index 121fc8a..37bf55d 100644
+--- a/metamod/src/metamod.cpp
++++ b/metamod/src/metamod.cpp
+@@ -41,15 +41,8 @@ bool g_dedicated_server = false;
+ 
+ // Very first metamod function that's run.
+ // Do startup operations...
+-void metamod_startup()
++bool metamod_startup()
+ {
+-	char configFile[MAX_PATH];
+-	char pluginFile[MAX_PATH];
+-	char execFile[MAX_PATH];
+-
+-	Q_snprintf(configFile, sizeof configFile, "%s/%s", g_config->directory(), CONFIG_INI);
+-	Q_snprintf(pluginFile, sizeof pluginFile, "%s/%s", g_config->directory(), PLUGINS_INI);
+-	Q_snprintf(execFile,   sizeof execFile,   "%s/%s", g_config->directory(), EXEC_CFG);
+ 
+ 	META_CONS("   ");
+ 	META_CONS("   Metamod-FWGS (c) 2025 Flying With Gauss Team (rebuild of original Metamod by Will Day and Jussi Kivilinna)");
+@@ -61,11 +54,27 @@ void metamod_startup()
+ 
+ 	// Get gamedir, very early on, because it seems we need it all over the
+ 	// place here at the start.
++	g_metamod_active = false;
+ 	if (!meta_init_gamedll()) {
+-		Sys_Error("Failure to init game DLL; exiting...");
++		META_ERROR("Failure to init game DLL");
++		return false;
+ 	}
+ 
+-	g_metamod_active = true;
++	g_config->init(g_global_options);
++	const char *libdir = getenv("XASH3D_GAMELIBDIR");
++	char bundled[MAX_PATH];
++	if (Q_strcmp(g_GameDLL.name, "cstrike") || !libdir || libdir[0] != '/') {
++		META_ERROR("CS16 Metamod-R stage 1 requires cstrike and XASH3D_GAMELIBDIR");
++		return false;
++	}
++	int len = snprintf(bundled, sizeof(bundled), "%s/%s", libdir, CS16_STAGE1_GAMEDLL);
++	if (len < 0 || size_t(len) >= sizeof(bundled) || !is_file_exists(bundled)) {
++		META_ERROR("CS16 Metamod-R stage 1: bundled ReGameDLL not found");
++		return false;
++	}
++	free(g_config->m_gamedll);
++	g_config->m_gamedll = Q_strdup(bundled);
++	META_LOG("CS16 Metamod-R stage 1: %s (no automatic plugins)", bundled);
+ 
+ 	// Register various console commands and cvars.
+ 	// Can I do these here, rather than waiting for GameDLLInit() ?
+@@ -77,72 +86,6 @@ void metamod_startup()
+ 	if (CVAR_GET_FLOAT("developer") != 0.0 && g_meta_debug.value == 0.0)
+ 		CVAR_SET_FLOAT("meta_debug", 3.0);
+ 
+-	// Init default values
+-	g_config->init(g_global_options);
+-
+-	// Find config file
+-	const char *cp = LOCALINFO("mm_configfile");
+-	if (cp && *cp != '\0') {
+-		META_LOG("Configfile specified via localinfo: %s", cp);
+-
+-		if (is_file_exists_in_gamedir(cp)) {
+-			Q_strlcpy(configFile, cp);
+-		}
+-		else {
+-			META_ERROR("Empty/missing config.ini file: %s; falling back to %s", cp, configFile);
+-		}
+-	}
+-
+-	if (!is_file_exists_in_gamedir(configFile)) {
+-		Q_strlcpy(configFile, g_config->directory());
+-
+-		// Get out of sub directory and check
+-		char *dir = Q_strrchr(configFile, '/');
+-		if (dir) {
+-			*dir = '\0';
+-		}
+-
+-		Q_strcat(configFile, "/" CONFIG_INI);
+-		if (!is_file_exists_in_gamedir(configFile)) {
+-			META_DEBUG(2, "No config.ini file found: %s", CONFIG_INI);
+-		}
+-	}
+-
+-	// Load config file
+-	if (is_file_exists_in_gamedir(configFile))
+-		g_config->load(configFile);
+-
+-	// Now, override config options with localinfo commandline options.
+-	cp = LOCALINFO("mm_debug");
+-	if (cp && *cp != '\0') {
+-		META_LOG("Debuglevel specified via localinfo: %s", cp);
+-		g_config->set("debuglevel", cp);
+-	}
+-
+-	cp = LOCALINFO("mm_gamedll");
+-	if (cp && *cp != '\0') {
+-		META_LOG("Gamedll specified via localinfo: %s", cp);
+-		g_config->set("gamedll", cp);
+-	}
+-
+-	cp = LOCALINFO("mm_execcfg");
+-	if (cp && *cp != '\0') {
+-		META_LOG("Execcfg specified via localinfo: %s", cp);
+-		g_config->set("exec_cfg", cp);
+-	}
+-
+-	cp = LOCALINFO("mm_clientmeta");
+-	if (cp && *cp != '\0') {
+-		META_LOG("Clientmeta specified via localinfo: %s", cp);
+-		g_config->set("clientmeta", cp);
+-	}
+-
+-	cp = LOCALINFO("mm_dynalign_list");
+-	if (cp && *cp != '\0') {
+-		META_LOG("Dynamic alignment list specified via localinfo: %s", cp);
+-		g_config->set("dynalign_list", cp);
+-	}
+-
+ 	// Check for an initial debug level, since cfg files don't get exec'd
+ 	// until later.
+ 	if (g_config->m_debuglevel)
+@@ -191,71 +134,15 @@ void metamod_startup()
+ 	//
+ 	// In fact, we need gamedir even earlier, so moved up above.
+ 
+-	const char *pf = LOCALINFO("mm_pluginsfile");
+-	if (pf && *pf != '\0') {
+-		META_LOG("Pluginfile specified via localinfo: %s", pf);
+-
+-		if (is_file_exists_in_gamedir(pf)) {
+-			Q_strlcpy(pluginFile, pf);
+-		}
+-		else {
+-			META_ERROR("Empty/missing plugins.ini file: %s; falling back to %s", pf, pluginFile);
+-		}
+-	}
+-
+-	// Load plugins file
+-	if (!is_file_exists_in_gamedir(pluginFile)) {
+-		Q_strlcpy(pluginFile, g_config->directory());
+-
+-		// Get out of sub directory and check
+-		char *dir = Q_strrchr(pluginFile, '/');
+-		if (dir) {
+-			*dir = '\0';
+-		}
+-
+-		Q_strcat(pluginFile, "/" PLUGINS_INI);
+-		if (!is_file_exists_in_gamedir(pluginFile)) {
+-			META_DEBUG(2, "No plugins.ini file found: %s", PLUGINS_INI);
+-		}
+-	}
+-
+-	g_plugins = new MPluginList(pluginFile);
++	g_plugins = new MPluginList("/dev/null");
+ 
+ 	if (!meta_load_gamedll()) {
+-		Sys_Error("Failure to load game DLL; exiting...");
+-	}
+-
+-	if (!g_plugins->load()) {
+-		META_ERROR("Failure to load plugins...");
+-		// Exit on failure here?  Dunno...
+-	}
+-
+-	if (meta_init_rehlds_api()) {
+-		if (!g_meta_extdll.init(&g_engine.sys_module)) {
+-			Sys_Error("Failure to init extension DLL; exiting...");
+-		}
+-	}
+-
+-	// Allow for commands to metamod plugins at startup.  Autoexec.cfg is
+-	// read too early, and server.cfg is read too late.
+-	//
+-	// Only attempt load if the file appears to exist and be non-empty, to
+-	// avoid confusing users with "couldn't exec exec.cfg" console
+-	// messages.
+-	if (g_config->m_exec_cfg) {
+-		Q_strlcpy(execFile, g_config->m_exec_cfg);
+-	}
+-
+-	if (is_file_exists_in_gamedir(execFile)) {
+-		if (execFile[0] == '/')
+-			META_ERROR("Cannot exec absolute pathnames: %s", execFile);
+-		else {
+-			char cmd[NAME_MAX];
+-			META_LOG("Exec'ing metamod exec.cfg: %s...", execFile);
+-			Q_snprintf(cmd, sizeof cmd, "exec %s\n", execFile);
+-			SERVER_COMMAND(cmd);
+-		}
++		META_ERROR("Failure to load game DLL");
++		return false;
+ 	}
++	g_metamod_active = true;
++	META_LOG("CS16 Metamod-R stage 1 ready; 0 automatic plugins");
++	return true;
+ }
+ 
+ // Set initial GameDLL fields (name, gamedir).
+@@ -441,7 +328,7 @@ bool meta_load_gamedll()
+ 		}
+ 	}
+ 
+-	get_function_table<int>("Server_GetPhysicsInterface", SV_PHYSICS_INTERFACE_VERSION, g_GameDLL.funcs.physint_table);
++	// Physics negotiation occurs when Xash calls Server_GetPhysicsInterface.
+ 
+ 	META_LOG("Game DLL for '%s' loaded successfully", g_GameDLL.desc);
+ 	return true;
+@@ -472,3 +359,10 @@ void meta_print_version_info(edict_t *pEntity)
+ 		META_CONS("   ");
+ 	}
+ }
++
++// Xash unlinks game cvars and commands only AFTER GameShutdown. Keep
++// the game library mapped until the engine unloads the Metamod library.
++__attribute__((destructor)) static void cs16_stage1_unload_game()
++{
++	g_GameDLL.sys_module.unload();
++}
+diff --git a/metamod/src/metamod.h b/metamod/src/metamod.h
+index 3f5a756..e95a2b5 100644
+--- a/metamod/src/metamod.h
++++ b/metamod/src/metamod.h
+@@ -86,7 +86,7 @@ extern bool g_dedicated_server;
+ // Max players is always 32, small enough that we can use a static array
+ extern MPlayerList g_players;
+ 
+-void metamod_startup();
++bool metamod_startup();
+ 
+ bool meta_init_gamedll();
+ bool meta_load_gamedll();
+diff --git a/metamod/src/mplugin.cpp b/metamod/src/mplugin.cpp
+index 11efcc9..6f12659 100644
+--- a/metamod/src/mplugin.cpp
++++ b/metamod/src/mplugin.cpp
+@@ -535,16 +535,17 @@ bool MPlugin::unload(PLUG_LOADTIME now, PL_UNLOAD_REASON reason, bool& delayed)
+ 		META_WARNING("dll: Couldn't close plugin file '%s': %s", m_file, "invalid handle");
+ 	}
+ 
+-	if (m_action == PA_UNLOAD) {
+-		m_status = PL_EMPTY;
+-	}
+-	else if (m_action == PA_RELOAD) {
++	// Forced shutdown may arrive with PA_NONE. Never leave a RUNNING
++	// plugin or its callback tables pointing into an unloaded DSO.
++	const bool reload_requested = m_action == PA_RELOAD && reason != PNL_CMD_FORCED;
++	m_status = PL_EMPTY;
++	if (!clear())
++		return false;
++	if (reload_requested) {
+ 		m_status = PL_VALID;
+ 		m_action = PA_LOAD;
+ 	}
+ 
+-	clear();
+-
+ 	META_LOG("dll: Unloaded plugin '%s' for reason '%s'", m_desc, str_reason(reason));
+ 	return true;
+ }
+diff --git a/metamod/src/physint_dllapi.cpp b/metamod/src/physint_dllapi.cpp
+index c6c1c6a..55e1d09 100644
+--- a/metamod/src/physint_dllapi.cpp
++++ b/metamod/src/physint_dllapi.cpp
+@@ -467,33 +467,24 @@ static physics_interface_t g_meta_physint = {
+ 
+ C_DLLEXPORT int Server_GetPhysicsInterface(int iVersion, server_physics_api_t *pfuncsFromEngine, physics_interface_t *pFunctionTable)
+ {
+-	if (iVersion != SV_PHYSICS_INTERFACE_VERSION || pfuncsFromEngine == nullptr || pFunctionTable == nullptr)
++	if (!g_metamod_active || iVersion != SV_PHYSICS_INTERFACE_VERSION || !pfuncsFromEngine || !pFunctionTable)
+ 		return FALSE;
+ 
+-	if (!g_GameDLL.funcs.physint_table)
+-	{
+-		// engine always require for nullptr, only replace single function needed for linkent alternative
+-		Q_memset(pFunctionTable, 0x0, sizeof(*pFunctionTable));
+-		pFunctionTable->SV_CreateEntity = [](edict_t *pent, const char *szName)
+-		{
+-			// check if gamedll implements this entity
+-			ENTITY_FN SpawnEdict = reinterpret_cast<ENTITY_FN>(g_GameDLL.sys_module.getsym(szName));
+-
+-			// should we check metamod module itself? engine will do GPA on metamod module before failing back to this call anyway
+-			if (!SpawnEdict)
+-				return -1; // failed
+-
+-			SpawnEdict(&pent->v);
+-			return 0; // handled
++	Q_memset(pFunctionTable, 0, sizeof(*pFunctionTable));
++	using PhysicsFn = int (*)(int, server_physics_api_t *, physics_interface_t *);
++	auto real = reinterpret_cast<PhysicsFn>(g_GameDLL.sys_module.getsym("Server_GetPhysicsInterface"));
++	if (real && !real(iVersion, pfuncsFromEngine, pFunctionTable))
++		Q_memset(pFunctionTable, 0, sizeof(*pFunctionTable));
++
++	pFunctionTable->version = SV_PHYSICS_INTERFACE_VERSION;
++	if (!pFunctionTable->SV_CreateEntity) {
++		pFunctionTable->SV_CreateEntity = [](edict_t *pent, const char *name) {
++			auto spawn = reinterpret_cast<ENTITY_FN>(g_GameDLL.sys_module.getsym(name));
++			if (!spawn || !pent)
++				return -1;
++			spawn(g_engfuncs.pfnGetVarsOfEnt(pent));
++			return 0;
+ 		};
+ 	}
+-	else
+-	{
+-		// copy engine functions, we need proxy calls to them
+-		Q_memcpy(&g_engine_physfuncs, pfuncsFromEngine, sizeof(g_engine_physfuncs));
+-
+-		// TODO: provide physint to plugins, but for now just transparently proxy everything
+-		Q_memcpy(pFunctionTable, &g_meta_physint, sizeof(*pFunctionTable));
+-	}
+ 	return TRUE;
+ }
+diff --git a/metamod/src/studioapi.cpp b/metamod/src/studioapi.cpp
+index bf93bad..29ef263 100644
+--- a/metamod/src/studioapi.cpp
++++ b/metamod/src/studioapi.cpp
+@@ -20,8 +20,8 @@ C_DLLEXPORT int Server_GetBlendingInterface(int version,
+                                             float (*rotationmatrix)[3][4],
+                                             float (*bonetransform)[MAXSTUDIOBONES][3][4])
+ {
+-	static GETBLENDAPI_FN getblend = nullptr;
+-	static int missing = 0;
++	GETBLENDAPI_FN getblend = nullptr;
++	if (!g_metamod_active) return 0;
+ 
+ 	// Note that we're not checking if
+ 	// (version==SV_BLENDING_INTERFACE_VERSION) because at this point, we
+@@ -36,17 +36,9 @@ C_DLLEXPORT int Server_GetBlendingInterface(int version,
+ 	// mismatch?", but this will only show in "developer" (-dev) mode.
+ 
+ 	META_DEBUG(6, "called: Server_GetBlendingInterface; version=%d", version);
+-	if (missing) {
+-		META_DEBUG(6, "Skipping Server_GetBlendingInterface; was previously found missing");
+-		return 0;
+-	}
+-	if (!getblend) {
+-		META_DEBUG(6, "Looking up Server_GetBlendingInterface");
+-		getblend = (GETBLENDAPI_FN)g_GameDLL.sys_module.getsym("Server_GetBlendingInterface");
+-	}
++	getblend = (GETBLENDAPI_FN)g_GameDLL.sys_module.getsym("Server_GetBlendingInterface");
+ 	if (!getblend) {
+ 		META_DEBUG(6, "Couldn't find Server_GetBlendingInterface in game DLL '%s': %s", g_GameDLL.name, "function not found");
+-		missing = 1;
+ 		return 0;
+ 	}
+ 
+diff --git a/metamod/src/sys_module.cpp b/metamod/src/sys_module.cpp
+index 74d1366..880bd93 100644
+--- a/metamod/src/sys_module.cpp
++++ b/metamod/src/sys_module.cpp
+@@ -93,7 +93,7 @@ static ElfW(Addr) dlsize(void *base)
+ {
+ 	ElfW(Ehdr) *ehdr;
+ 	ElfW(Phdr) *phdr;
+-	ElfW(Addr) end;
++	ElfW(Addr) end = 0;
+ 
+ 	ehdr = (ElfW(Ehdr) *)base;
+ 
+@@ -103,7 +103,7 @@ static ElfW(Addr) dlsize(void *base)
+ 	// Find the final PT_LOAD segment's extent
+ 	for (int i = 0; i < ehdr->e_phnum; ++i)
+ 		if (phdr[i].p_type == PT_LOAD)
+-			end = phdr[i].p_vaddr + phdr[i].p_memsz;
++			end = Q_max(end, phdr[i].p_vaddr + phdr[i].p_memsz);
+ 
+ 	// The start (virtual) address is always zero, so just return end.
+ 	return end;
+@@ -111,12 +111,12 @@ static ElfW(Addr) dlsize(void *base)
+ 
+ module_handle_t CSysModule::load(void *addr)
+ {
+-	Dl_info dlinfo;
+-	if ((!dladdr(addr, &dlinfo) && !dlinfo.dli_fbase) || !dlinfo.dli_fname) {
++	Dl_info dlinfo{};
++	if (!dladdr(addr, &dlinfo) || !dlinfo.dli_fbase || !dlinfo.dli_fname) {
+ 		return INVALID_HANDLE;
+ 	}
+ 
+-	m_free = false;
++	m_free = true; // RTLD_NOLOAD acquires a reference on bionic
+ 	m_base = (uintptr_t)dlinfo.dli_fbase;
+ 	m_size = (size_t)dlsize(dlinfo.dli_fbase);
+ 
+@@ -126,8 +126,8 @@ module_handle_t CSysModule::load(void *addr)
+ 
+ module_handle_t CSysModule::find(void *addr)
+ {
+-	Dl_info dlinfo;
+-	if ((!dladdr(addr, &dlinfo) && !dlinfo.dli_fbase) || !dlinfo.dli_fname) {
++	Dl_info dlinfo{};
++	if (!dladdr(addr, &dlinfo) || !dlinfo.dli_fbase || !dlinfo.dli_fname) {
+ 		return INVALID_HANDLE;
+ 	}
+ 
+@@ -136,36 +136,27 @@ module_handle_t CSysModule::find(void *addr)
+ 		return INVALID_HANDLE;
+ 	}
+ 
++	dlclose(hHandle); // caller only compares this handle with an already loaded module
+ 	return hHandle;
+ }
+ 
+ module_handle_t CSysModule::load(const char *filepath)
+ {
+ 	if (!m_handle) {
+-		m_handle = dlopen(filepath, RTLD_NOW | RTLD_LOCAL | RTLD_DEEPBIND);
+-		if (m_handle) m_free = true;
+-
+-		char buf[1024], dummy[1024], path[260];
+-		Q_sprintf(buf, "/proc/%i/maps", getpid());
+-
+-		FILE* fp = fopen(buf, "r");
+-
+-		while (fgets(buf, sizeof buf, fp)) {
+-			uintptr_t start, end;
+-
+-			int args = sscanf(buf, "%x-%x %128s %128s %128s %128s %255s", &start, &end, dummy, dummy, dummy, dummy, path);
+-			if (args != 7) {
+-				continue;
+-			}
+-
+-			if (!Q_stricmp(path, filepath)) {
+-				m_base = start;
+-				m_size = end - start;
+-				break;
+-			}
++		m_handle = dlopen(filepath, RTLD_NOW | RTLD_LOCAL);
++		if (!m_handle)
++			return INVALID_HANDLE;
++		m_free = true;
++		// Determine range using an actual exported symbol, without parsing /proc/maps.
++		void *anchor = dlsym(m_handle, "GiveFnptrsToDll");
++		if (!anchor)
++			anchor = dlsym(m_handle, "Meta_Query");
++		Dl_info info{};
++		if (anchor && dladdr(anchor, &info) && info.dli_fbase) {
++			m_base = reinterpret_cast<uintptr_t>(info.dli_fbase);
++			m_size = static_cast<size_t>(dlsize(info.dli_fbase));
+ 		}
+ 
+-		fclose(fp);
+ 	}
+ 
+ 	return m_handle;
+diff --git a/metamod/src/utils.cpp b/metamod/src/utils.cpp
+index af421d4..2e48102 100644
+--- a/metamod/src/utils.cpp
++++ b/metamod/src/utils.cpp
+@@ -184,8 +184,12 @@ char* full_gamedir_path(const char* path, char (&fullpath)[MAX_PATH])
+ 	}
+ 
+ 	// Remove relative path components, if possible.
+-	if (!realpath(buf, fullpath)) {
+-		META_DEBUG(4, "Unable to get realpath for '%s': %s", buf,  strerror(errno));
++	char *resolved = realpath(buf, nullptr);
++	if (resolved) {
++		Q_strlcpy(fullpath, resolved);
++		free(resolved);
++	} else {
++		META_DEBUG(4, "Unable to get realpath for '%s': %s", buf, strerror(errno));
+ 		Q_strlcpy(fullpath, path);
+ 	}
+ 
