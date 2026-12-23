@@ -1408,3 +1408,18 @@ index 341a96c..a9fa677 100644
  #include "engine/rehlds_api.h"
  
  extern IRehldsApi* RehldsApi;
+diff --git a/amxmodx/CTextParsers.cpp b/amxmodx/CTextParsers.cpp
+index 2e7a83c..8e54a2f 100644
+--- a/amxmodx/CTextParsers.cpp
++++ b/amxmodx/CTextParsers.cpp
+@@ -459,7 +459,9 @@ SMCError TextParsers::ParseStream_SMC(void *stream,
+ 				if (in_quote)
+ 				{
+ 					/* If i was 0, we could have reparsed, so make sure there's no buffer underrun */
+-					if ((&parse_point[i] != in_buf) && c == '"' && parse_point[i - 1] != '\\')
++					// i is unsigned: on 64-bit parse_point[i - 1] with i == 0 is 4 GB past the buffer
++					// (crash with any gamedata file bigger than in_buf)
++					if ((&parse_point[i] != in_buf) && c == '"' && *(&parse_point[i] - 1) != '\\')
+ 					{
+ 						/* If we reached a quote in an ignore phase,
+ 						* we're staging a string and we must rotate it out.
