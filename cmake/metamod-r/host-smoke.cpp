@@ -85,6 +85,8 @@ static int cmd_argc() { return 3; }
 static const char *cmd_argv(int i) { return i == 0 ? "meta" : i == 1 ? "load" : ""; }
 static const char *cmdargs() { return cmd_args; }
 static int dedicated() { return 0; }
+static bool auto_amxx;
+static int checkparm(const char *name, char **) { return auto_amxx && !strcmp(name, "-amxx") ? 1 : 0; }
 static entvars_t *vars(edict_t *ent) { return &ent->v; }
 static void *from_name(const char *name)
 {
@@ -105,6 +107,7 @@ template<typename T> static T symbol(void *mm, const char *name)
 int main(int argc, char **argv)
 {
     assert(argc == 3 || argc == 4);
+    auto_amxx = argc == 4 && !strcmp(argv[3], "amxx");
     setenv("XASH3D_GAMELIBDIR", argv[2], 1);
     void *mm = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!mm) { fprintf(stderr, "%s\n", dlerror()); return 1; }
@@ -121,6 +124,7 @@ int main(int argc, char **argv)
     engine.pfnCmd_Argv = cmd_argv;
     engine.pfnCmd_Args = cmdargs;
     engine.pfnIsDedicatedServer = dedicated;
+    engine.pfnEngCheckParm = checkparm;
     engine.pfnGetVarsOfEnt = vars;
     engine.pfnFunctionFromName = from_name;
     engine.pfnNameForFunction = to_name;
@@ -128,7 +132,7 @@ int main(int argc, char **argv)
     DLL_FUNCTIONS api{};
     int version = INTERFACE_VERSION;
     auto getapi = symbol<int (*)(DLL_FUNCTIONS *, int *)>(mm, "GetEntityAPI2");
-    if (argc == 4) {
+    if (argc == 4 && !auto_amxx) {
         assert(!getapi(&api, &version));
         dlclose(mm);
         puts("PASS: missing GameDLL rejected");
@@ -142,12 +146,16 @@ int main(int argc, char **argv)
     edict_t ent{};
     assert(physics.SV_CreateEntity(&ent, "worldspawn") == 0 && ent.v.health == 42);
     assert(physics.SV_CreateEntity(&ent, "missing_entity") == -1);
-    assert(api.pfnSpawn(&ent) == 7 && ent.v.health == 52);
-    // This is an original test plugin only; AMXX is not present.
-    assert(meta_cmd);
-    snprintf(cmd_args, sizeof(cmd_args), "load %s/stage1_plugin.so", argv[2]);
-    meta_cmd();
-    assert(api.pfnSpawn(&ent) == 9 && ent.v.health == 65);
+    if (auto_amxx) {
+        assert(api.pfnSpawn(&ent) == 9 && ent.v.health == 55);
+        puts("PASS: opt-in bundled startup plugin callback chain");
+    } else {
+        assert(api.pfnSpawn(&ent) == 7 && ent.v.health == 52);
+        assert(meta_cmd);
+        snprintf(cmd_args, sizeof(cmd_args), "load %s/stage1_plugin.so", argv[2]);
+        meta_cmd();
+        assert(api.pfnSpawn(&ent) == 9 && ent.v.health == 65);
+    }
     NEW_DLL_FUNCTIONS newapi{};
     version = NEW_DLL_FUNCTIONS_VERSION;
     assert(symbol<int (*)(NEW_DLL_FUNCTIONS *, int *)>(mm, "GetNewDLLFunctions")(&newapi, &version));

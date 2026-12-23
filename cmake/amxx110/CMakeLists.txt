@@ -1,0 +1,49 @@
+# AMXX 1.10, vendored by pinned submodule. Local port is applied only to build staging.
+find_package(Git REQUIRED)
+set(upstream "${PROJECT_SOURCE_DIR}/3rdparty/amxmodx")
+set(mm "${CMAKE_CURRENT_BINARY_DIR}/../metamod-r/ported/metamod")
+if(NOT EXISTS "${mm}/src/meta_api.h")
+    set(mm "${PROJECT_SOURCE_DIR}/3rdparty/metamod-r-fwgs/metamod")
+endif()
+set(port "${CMAKE_CURRENT_BINARY_DIR}/ported")
+set(patch "${CMAKE_CURRENT_SOURCE_DIR}/android-stage2.patch")
+if(NOT EXISTS "${upstream}/public/amtl/amtl/am-vector.h")
+    message(FATAL_ERROR "Initialize 3rdparty/amxmodx recursively")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}")
+file(REMOVE_RECURSE "${port}")
+file(MAKE_DIRECTORY "${port}")
+file(COPY "${upstream}/amxmodx" "${upstream}/public" "${upstream}/third_party" DESTINATION "${port}" PATTERN ".git" EXCLUDE)
+execute_process(COMMAND "${GIT_EXECUTABLE}" init -q WORKING_DIRECTORY "${port}" RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "Cannot stage AMXX")
+endif()
+execute_process(COMMAND "${GIT_EXECUTABLE}" apply "${patch}" WORKING_DIRECTORY "${port}" RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "AMXX patch does not match pinned sources")
+endif()
+# Bionic strerror_r returns int at API 21 (unlike glibc GNU variant).
+set(amtl_errors "${port}/public/amtl/amtl/os/am-system-errors.h")
+file(READ "${amtl_errors}" amtl_text)
+string(REPLACE "#elif defined(KE_LINUX)" "#elif defined(KE_LINUX) && !defined(__ANDROID__)" amtl_text "${amtl_text}")
+file(WRITE "${amtl_errors}" "${amtl_text}")
+include(sources.cmake)
+list(TRANSFORM amxx_sources PREPEND "${port}/")
+add_library(amxmodx SHARED ${amxx_sources})
+set_target_properties(amxmodx PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES)
+target_include_directories(amxmodx PRIVATE
+    "${port}/amxmodx" "${port}/public" "${port}/public/sdk" "${port}/public/amtl"
+    "${port}/public/amtl/amtl" "${port}/public/memtools" "${port}/public/resdk"
+    "${port}/third_party" "${port}/third_party/hashing" "${port}/third_party/utf8rewind"
+    "${mm}/src" "${mm}/include/engine" "${mm}/include/common"
+    "${mm}/include/dlls" "${mm}/include/game_shared" "${mm}/include/pm_shared" "${mm}/include/public"
+    "${PROJECT_SOURCE_DIR}/3rdparty/metamod-r-fwgs/public"
+)
+target_compile_definitions(amxmodx PRIVATE _LINUX LINUX POSIX HAVE_STDINT_H HAVE_I64
+    AMX_NOPROPLIST PAWN_CELL_SIZE=32 CS16_PORTABLE_VM AMXAPI=
+    stricmp=strcasecmp strnicmp=strncasecmp _snprintf=snprintf _vsnprintf=vsnprintf __BYTE_ORDER=__ORDER_LITTLE_ENDIAN__)
+target_compile_options(amxmodx PRIVATE -fsigned-char -fno-strict-aliasing
+    -Wno-narrowing -Wno-invalid-offsetof -Wno-register -Wno-deprecated-register -fvisibility=hidden)
+target_link_options(amxmodx PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384)
+target_link_libraries(amxmodx PRIVATE dl m z)
+set_target_postfix(amxmodx)

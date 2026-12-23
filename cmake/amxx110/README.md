@@ -1,0 +1,128 @@
+# AMX Mod X 1.10 — Android stage 2 (experimental core)
+
+Base: `experimental/metamod-r-stage1`, commit
+`cde5e3f7ed3090fbae79ca68c172f81ee7ef4f23`.
+Pinned source: official AlliedModders AMXX 1.10.0
+`b15db3841d5d2b68250a04f9e2d95eaa357765a7`, recursively including
+AMTL `bee3fc51a95a6aab4143779316353ed64531fbf3`. Version is displayed
+as `1.10.0-android-stage2`, not an upstream official release binary.
+
+## Build and opt-in
+
+The existing Android CMake build packages `libamxmodx_android_arm64.so`
+and `libamxmodx_android_armv7l.so` alongside the existing libraries.
+No repack, byte patch, workflow edit, or Xash change is required.
+The native code requires API 21 and uses the existing ABI naming rules.
+A recursive checkout is required. Set `BUILD_AMXX110_STAGE2=OFF` at
+CMake configure time for a stage-1-only binary.
+
+In the CS16Client launcher arguments, use:
+
+    -dll @metamod -amxx -console -log
+
+Then create a local server (e.g. `map de_dust2`), and run:
+
+    meta list
+    amxx version
+    amxx modules
+    amxx plugins
+
+Expect AMX Mod X 1.10.0-android-stage2 under Metamod-FWGS 5:13. Native
+modules are deliberately disabled, and plugins start with an empty list on
+a clean installation. If there is a pre-existing AMXX config, it is not
+overwritten. Back it up and temporarily comment out existing plugin entries
+before the first trial, especially plugins using modules or private data.
+
+`-dll @metamod` without `-amxx` retains the tested stage-1 loading
+path. Removing both flags retains the usual original launcher path.
+AMXX runs only on the local server, not on remote multiplayer servers.
+
+## Configuration and sample plugin
+
+The core creates missing directories and empty/comment-only configs in
+the actual Metamod game directory:
+
+* `cstrike/addons/amxmodx/configs/plugins.ini` — Pawn scripts only.
+* `cstrike/addons/amxmodx/configs/modules.ini` — native modules, reserved.
+* `cstrike/addons/amxmodx/plugins/` — compiled 32-bit-cell `.amxx` files.
+* `cstrike/addons/amxmodx/logs/` — plugin logs.
+
+The Metamod plugin list remains disabled (`/dev/null`); a single bundled
+AMXX core is loaded from the APK's native library directory at PT_STARTUP
+only when requested. The native handle is retained until Metamod unloads
+so the engine can remove registered cvars/commands first.
+Compile `core-smoke.sma` with a conventional AMXX 1.10 compiler, put
+`core-smoke.amxx` in plugins, add `core-smoke.amxx` to plugins.ini,
+restart the local server, and execute `amxx_core_smoke`. Expect
+plugin_init, task, sum=40 and float=20.0, and plugin_end on map change.
+Do not enable the upstream default admin/statistics suite until dependencies
+are ported. Missing default language files or common.games gamedata may
+produce warnings; desktop gamedata signatures are not valid Android offsets.
+
+## Port design
+
+* `amx.cpp`: 32-bit cells on both ARM ABIs, numeric opcodes, code-relative
+  jumps, native-pointer handles instead of truncated native addresses.
+  JIT/ASM32 and direct pointer opcodes are not used.
+* `CForward.cpp` / `amxmodx.cpp`: full-width C++ forward arguments,
+  keeping Pawn numbers and floats 32-bit.
+* `natives.cpp`: bounded table of 512 compiled C++ native thunks (style 0),
+  avoiding x86 codegen and writable/executable runtime trampolines.
+* `file.cpp` / `cvars.cpp`: typed opaque handles. Raw pointers via
+  ArrayGetStringHandle, GameConfGetAddress or debug trace natives are
+  intentionally unavailable. Files use the system filesystem only; GoldSrc
+  IFileSystem is not cast to Xash's incompatible VFS. Cvar hook/bind and
+  client_disconnected/client_remove internals are disabled pending Xash-specific
+  hooks. Do not treat this as a complete AMXX 1.10 compatibility port.
+* Existing ReGameDLL `29594522d2426af66cf18f9e5a0f4b3aee21bd95` and
+  YaPB `ba0859654e4e5b35b07873f61373858a4bd28909` pins are unchanged.
+
+## Native module and YaPB gates
+
+Reference ports: Cxrgamer/cs16-amxx-android (5fe5132) supplied the
+32-bit-cell pointer/offset direction and Android module research.
+Cxrgamer/nexora (6d55dc2) uses a separate 64-bit-cell ARM64 branch;
+this stage instead retains conventional 32-bit Pawn bytecode. Its
+API-24 NDK build and APK patching method are not reused.
+
+Next, build native modules against the exact matched headers and
+32-bit cells; package per-ABI `.so` files inside the APK and use an
+explicit allowlist rather than accepting desktop x86 binaries.
+Start with Fun/nVault (no private-data offsets). Then Engine, CStrike,
+CSX and Fakemeta require pointer-width/edict/private-data verification.
+Ham Sandwich needs ARM-safe virtual-call trampolines and per-ABI
+gamedata/vtable verification; ReAPI requires ReGameDLL API checks,
+not assumptions about ReHLDS. SQLite/Regex/Sockets/GeoIP need their own
+API-level and dependency tests.
+
+YaPB's normal `-dll @yapb` route remains unchanged. Its optional
+AMXX module is restricted to desktop i386 by YaPB's CMake; it is not
+an Android module yet. YaPB also exports Meta_Init/Query/Attach/Detach
+in src/linkage.cpp, but the stage-1 `@metamod` route wraps ReGameDLL
+directly. Concurrent AMXX + YaPB will require loading YaPB as a
+separately validated Metamod plugin or an equivalent safe chain, not
+stacking conflicting -dll flags. Do not interpret successful YaPB
+compilation as runtime coexistence.
+
+## Validation
+
+Local Android NDK r28c native CMake build of the complete cs16-client
+target set for API 21 ARM64/ARMv7. Validate both Metamod and AMXX ELFs
+using their respective `verify-android.py` scripts. Run:
+
+    bash cmake/amxx110/run-vm-smoke.sh
+    bash cmake/metamod-r/run-host-smoke.sh
+    bash cmake/amxx110/run-attach-smoke.sh
+
+The VM test executes actual upstream patched interpreter bytecode on
+x86_64 with a 32-bit cell, including native registration/reregistration,
+relative branch/call/return. The Metamod test uses a dummy startup
+plugin; the attach test uses the actual AMXX core and a simulated engine.
+It intentionally does not exercise real Android runtime or map lifecycle.
+
+Device acceptance is still required: stage-1 map change on both ABIs;
+AMXX alone on ARM64 and ARMv7; plugin init/task/end and repeated map
+changes (dust2 -> inferno -> dust2); clean server shutdown and subsequent
+local server restart; local client connection and remote 48/49 server
+regression without AMXX; bots in normal and future joint configuration;
+crash/log review. No main/master merge until these gates pass.

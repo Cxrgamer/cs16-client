@@ -11,6 +11,7 @@ cat >"$tmp/CMakeLists.txt" <<CMAKE
 cmake_minimum_required(VERSION 3.22)
 project(metamod-r-host-smoke C CXX)
 include("$root/cmake/LibraryNaming.cmake")
+set(BUILD_AMXX110_STAGE2 ON)
 add_subdirectory("$root/cmake/metamod-r" metamod)
 CMAKE
 cmake -S "$tmp" -B "$tmp/build" -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -26,4 +27,9 @@ g++ -std=gnu++17 -D_LINUX -DCS16_TEST_PLUGIN -fPIC -shared "${inc[@]}" "$src" -o
 g++ -std=gnu++17 -D_LINUX "${inc[@]}" "$src" -ldl -o "$tmp/smoke"
 "$tmp/smoke" "$tmp/build/metamod/metamod_amd64.so" "$tmp/libs" | tee "$tmp/test.log"
 if grep -q 'ERROR:' "$tmp/test.log"; then exit 1; fi
+# The dummy plugin tests startup attach ordering, not AMXX itself.
+cp "$tmp/libs/stage1_plugin.so" "$tmp/libs/libamxmodx_amd64.so"
+"$tmp/smoke" "$tmp/build/metamod/metamod_amd64.so" "$tmp/libs" amxx | tee "$tmp/auto.log"
+grep -q 'PASS: opt-in bundled startup plugin callback chain' "$tmp/auto.log"
+if grep -q 'ERROR:' "$tmp/auto.log"; then exit 1; fi
 "$tmp/smoke" "$tmp/build/metamod/metamod_amd64.so" "$tmp/libs/missing" fail

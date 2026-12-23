@@ -13,3 +13,6 @@
 [submodule "3rdparty/metamod-r-fwgs"]
 	path = 3rdparty/metamod-r-fwgs
 	url = https://github.com/FWGS/metamod-fwgs.git
+[submodule "3rdparty/amxmodx"]
+	path = 3rdparty/amxmodx
+	url = https://github.com/alliedmodders/amxmodx.git

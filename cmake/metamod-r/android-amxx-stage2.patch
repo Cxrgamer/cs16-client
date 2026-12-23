@@ -1,0 +1,84 @@
+diff --git a/metamod/src/metamod.cpp b/metamod/src/metamod.cpp
+index 37bf55d..36390b7 100644
+--- a/metamod/src/metamod.cpp
++++ b/metamod/src/metamod.cpp
+@@ -21,6 +21,10 @@ option_t g_global_options[] =
+ gamedll_t g_GameDLL;
+ 
+ CSysModule g_metamod_module;
++#ifdef CS16_STAGE2_AMXX
++// Keep AMXX code/cvars mapped until Xash has unlinked game commands.
++static CSysModule cs16_amxx_pin;
++#endif
+ 
+ ALIGN16
+ meta_globals_t g_metaGlobals;
+@@ -141,7 +145,21 @@ bool metamod_startup()
+ 		return false;
+ 	}
+ 	g_metamod_active = true;
+-	META_LOG("CS16 Metamod-R stage 1 ready; 0 automatic plugins");
++	#ifdef CS16_STAGE2_AMXX
++    if (g_engfuncs.pfnEngCheckParm && g_engfuncs.pfnEngCheckParm("-amxx", nullptr)) {
++        char path[MAX_PATH];
++        int n = snprintf(path, sizeof path, "%s/%s", libdir, CS16_STAGE2_AMXX);
++        if (n > 0 && size_t(n) < sizeof path && is_file_exists(path)) {
++            if (cs16_amxx_pin.load(path) && g_plugins->load_bundled_startup(path))
++                META_LOG("CS16 AMXX 1.10 core attached (experimental)");
++            else
++                META_ERROR("CS16 AMXX 1.10 attach failed; see log");
++        } else {
++            META_ERROR("CS16 AMXX 1.10 bundled library missing");
++        }
++    } else
++#endif
++        META_LOG("CS16 Metamod-R stage 1 ready; 0 automatic plugins");
+ 	return true;
+ }
+ 
+@@ -364,5 +382,8 @@ void meta_print_version_info(edict_t *pEntity)
+ // the game library mapped until the engine unloads the Metamod library.
+ __attribute__((destructor)) static void cs16_stage1_unload_game()
+ {
+-	g_GameDLL.sys_module.unload();
++	#ifdef CS16_STAGE2_AMXX
++    if (cs16_amxx_pin.is_opened()) cs16_amxx_pin.unload();
++#endif
++    g_GameDLL.sys_module.unload();
+ }
+diff --git a/metamod/src/mlist.cpp b/metamod/src/mlist.cpp
+index 47a6ca3..4b0ede0 100644
+--- a/metamod/src/mlist.cpp
++++ b/metamod/src/mlist.cpp
+@@ -760,3 +760,19 @@ void MPluginList::clear_source_plugin_index(int source_index)
+ 			p->m_source_plugin_index = -1;
+ 	}
+ }
++
++
++bool MPluginList::load_bundled_startup(const char *path)
++{
++    if (!path || path[0] != '/' || !is_file_exists(path)) return false;
++    char line[MAX_PATH + 16];
++    int n = snprintf(line, sizeof line, "load %s", path);
++    if (n <= 0 || size_t(n) >= sizeof line) return false;
++    MPlugin candidate;
++    if (!candidate.cmd_parseline(line) || !candidate.resolve() ||
++        Q_strcmp(candidate.m_pathname, path) || find(path)) return false;
++    MPlugin *plugin = add(&candidate);
++    bool delayed = false;
++    plugin->m_action = PA_LOAD;
++    return plugin->load(PT_STARTUP, delayed);
++}
+diff --git a/metamod/src/mlist.h b/metamod/src/mlist.h
+index ee7e56e..cb32ee2 100644
+--- a/metamod/src/mlist.h
++++ b/metamod/src/mlist.h
+@@ -29,6 +29,7 @@ public:
+ 
+ 	bool ini_startup();										// read inifile at startup
+ 	bool ini_refresh();										// re-read inifile
++	bool load_bundled_startup(const char *path);
+ 	bool cmd_addload(const char* args);						// load from console command
+ 	MPlugin* plugin_addload(plid_t plid, const char* fname, PLUG_LOADTIME now); // load from plugin
+ 

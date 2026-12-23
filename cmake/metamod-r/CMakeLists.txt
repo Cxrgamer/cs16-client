@@ -23,6 +23,14 @@ execute_process(COMMAND "${GIT_EXECUTABLE}" apply "${patch}" WORKING_DIRECTORY "
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "Cannot apply Metamod-R Android patch")
 endif()
+if(BUILD_AMXX110_STAGE2)
+    set(amxx_patch "${CMAKE_CURRENT_SOURCE_DIR}/android-amxx-stage2.patch")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${amxx_patch}")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" apply "${amxx_patch}" WORKING_DIRECTORY "${port}" RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "Cannot apply AMXX stage 2 integration")
+    endif()
+endif()
 # The parent is cs16-client, not Metamod's CMake root. Use its own version script with explicit source path.
 execute_process(COMMAND "${CMAKE_COMMAND}" "-DAPP_SOURCE_DIR=${upstream}"
     "-DAPP_BINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}"
@@ -54,3 +62,7 @@ target_compile_options(metamod PRIVATE -fno-exceptions -fno-builtin)
 target_link_options(metamod PRIVATE -static-libstdc++ -Wl,--no-undefined -Wl,-z,max-page-size=16384)
 target_link_libraries(metamod PRIVATE dl m)
 set_target_postfix(metamod)
+
+if(BUILD_AMXX110_STAGE2)
+    target_compile_definitions(metamod PRIVATE CS16_STAGE2_AMXX="libamxmodx${POSTFIX}.so")
+endif()
