@@ -15,7 +15,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch}" "${mod
 file(REMOVE_RECURSE "${port}")
 file(MAKE_DIRECTORY "${port}")
 file(COPY "${upstream}/amxmodx" "${upstream}/public" "${upstream}/third_party" DESTINATION "${port}" PATTERN ".git" EXCLUDE)
-file(COPY "${upstream}/modules/fun" "${upstream}/modules/nvault" DESTINATION "${port}/modules")
+file(COPY "${upstream}/modules/fun" "${upstream}/modules/nvault"
+    "${upstream}/modules/engine" DESTINATION "${port}/modules")
 execute_process(COMMAND "${GIT_EXECUTABLE}" init -q WORKING_DIRECTORY "${port}" RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "Cannot stage AMXX")
@@ -72,3 +73,6 @@ endfunction()
 add_amxx_module(fun "${port}/modules/fun/fun.cpp" "${port}/public/memtools/MemoryUtils.cpp")
 add_amxx_module(nvault "${port}/modules/nvault/amxxapi.cpp" "${port}/modules/nvault/Binary.cpp"
     "${port}/modules/nvault/Journal.cpp" "${port}/modules/nvault/NVault.cpp")
+# Upstream also builds CDetour (x86 code patching); this port hooks LightStyle through Metamod.
+add_amxx_module(engine "${port}/modules/engine/amxxapi.cpp" "${port}/modules/engine/engine.cpp"
+    "${port}/modules/engine/entity.cpp" "${port}/modules/engine/forwards.cpp" "${port}/modules/engine/globals.cpp")

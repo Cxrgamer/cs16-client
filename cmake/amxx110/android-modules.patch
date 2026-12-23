@@ -34,7 +34,7 @@ index c670ecc..74988cf 100755
  
  //this ugly function is ultimately something like O(n^4).
 diff --git a/amxmodx/meta_api.cpp b/amxmodx/meta_api.cpp
-index cec5920..7d2a601 100755
+index cec5920..face2b6 100755
 --- a/amxmodx/meta_api.cpp
 +++ b/amxmodx/meta_api.cpp
 @@ -1656,7 +1656,7 @@ static void CS16_InitLayout()
@@ -42,15 +42,15 @@ index cec5920..7d2a601 100755
      const Entry files[] = {
          {"addons/amxmodx/configs/plugins.ini", "; Experimental AMXX 1.10: add trusted .amxx plugins here.\n"},
 -        {"addons/amxmodx/configs/modules.ini", "; Native modules disabled during core validation.\n"},
-+        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, nvault (autoload or uncomment).\n;fun\n;nvault\n"},
++        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, nvault (autoload or uncomment).\n;fun\n;engine\n;nvault\n"},
          {"addons/amxmodx/configs/core.ini", "; AMXX defaults\n"},
          {"addons/amxmodx/configs/amxx.cfg", "// Experimental AMXX 1.10 core\n"}
      };
 diff --git a/amxmodx/modules.cpp b/amxmodx/modules.cpp
-index 940052b..b457b2e 100755
+index 940052b..85f2587 100755
 --- a/amxmodx/modules.cpp
 +++ b/amxmodx/modules.cpp
-@@ -821,26 +821,19 @@ bool ConvertModuleName(const char *pathString, char *path)
+@@ -821,26 +821,20 @@ bool ConvertModuleName(const char *pathString, char *path)
  
  bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool noFileBail)
  {
@@ -78,6 +78,7 @@ index 940052b..b457b2e 100755
 +    const char *name = nullptr;
 +    if (!strcmp(shortname, "fun")) name = "fun";
 +    else if (!strcmp(shortname, "nvault")) name = "nvault";
++    else if (!strcmp(shortname, "engine")) name = "engine";
 +    if (!name || !simplify) {
 +        if (!noFileBail) report_error(1, "[AMXX] Android native module unavailable: %s", shortname);
 +        return false;
@@ -90,7 +91,7 @@ index 940052b..b457b2e 100755
  
  	if (noFileBail)
  	{
-@@ -912,12 +905,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
+@@ -912,12 +906,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
  
  	if (module->IsMetamod())
  	{
@@ -107,6 +108,285 @@ index 940052b..b457b2e 100755
  	}
  
  	bool retVal = module->attachModule();
+diff --git a/modules/engine/amxxapi.cpp b/modules/engine/amxxapi.cpp
+index b92e710..1ee69df 100644
+--- a/modules/engine/amxxapi.cpp
++++ b/modules/engine/amxxapi.cpp
+@@ -14,10 +14,8 @@
+ #include "engine.h"
+ 
+ BOOL CheckForPublic(const char *publicname);
+-void CreateDetours();
+-void DestroyDetours();
++extern bool g_precachedStuff;
+ 
+-CDetour *LightStyleDetour = NULL;
+ HLTypeConversion TypeConversion;
+ 
+ int AmxStringToEngine(AMX *amx, cell param, int &len)
+@@ -61,13 +59,11 @@ void OnAmxxAttach()
+ 	memset(glinfo.szLastLights, 0x0, 128);
+ 	memset(glinfo.szRealLights, 0x0, 128);
+ 	glinfo.bCheckLights = false;
+-
+-	CreateDetours();
+ }
+ 
+ void OnAmxxDetach()
+ {
+-	DestroyDetours();
++	// ServerDeactivate releases the plugin forwards; no code patches to undo.
+ }
+ 
+ void OnPluginsLoaded()
+@@ -208,7 +204,18 @@ void ServerDeactivate()
+ 	memset(glinfo.szLastLights, 0x0, 128);
+ 	memset(glinfo.szRealLights, 0x0, 128);
+ 	glinfo.bCheckLights = false;
+-	
++
++	// Camera entities and precaches do not survive a map change.
++	g_CameraCount = 0;
++	g_precachedStuff = false;
++	for (int i = 0; i < 33; i++)
++	{
++		plinfo[i].iViewType = CAMERA_NONE;
++		plinfo[i].pViewEnt = NULL;
++	}
++	g_pFunctionTable_Post->pfnAddToFullPack=NULL;
++	g_pFunctionTable_Post->pfnStartFrame=NULL;
++
+ 	// Reset all forwarding function tables (so that forwards won't be called before plugins are initialized)
+ 	g_pFunctionTable->pfnAddToFullPack=NULL;
+ 	g_pFunctionTable->pfnKeyValue=NULL;
+@@ -227,25 +234,25 @@ void ServerDeactivate()
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+-DETOUR_DECL_STATIC2(LightStyle, void, int, style, const char *, val) // void (*pfnLightStyle) (int style, const char* val);
++// Upstream patches x86 machine code here. ARM needs a Metamod engine hook.
++void LightStyle(int style, const char *val)
+ {
+-	DETOUR_STATIC_CALL(LightStyle)(style, val);
+-
+-	if (!style && strcmp(val, glinfo.szRealLights)) {
++	if (val && !style && strcmp(val, glinfo.szRealLights)) {
+ 		ke::SafeStrcpy(glinfo.szRealLights, sizeof(glinfo.szRealLights), val);
+ 	}
+ 
+-	if (glinfo.bCheckLights && strcmp(val, glinfo.szLastLights))
++	if (val && glinfo.bCheckLights && strcmp(val, glinfo.szLastLights))
+ 		g_pFunctionTable_Post->pfnStartFrame = StartFrame_Post;
++
++	RETURN_META(MRES_IGNORED);
+ }
+ 
+ void StartFrame_Post()
+ {
+ 	g_pFunctionTable_Post->pfnStartFrame = NULL;
+ 
+-	LightStyleDetour->DisableDetour();
++	// Plugin engine calls bypass Metamod hooks, so this cannot recurse.
+ 	LIGHT_STYLE(0, glinfo.szLastLights);
+-	LightStyleDetour->EnableDetour();
+ 
+ 	RETURN_META(MRES_IGNORED);
+ }
+@@ -270,13 +277,3 @@ BOOL CheckForPublic(const char *publicname)
+ 
+ 	return FALSE; // no public found in any loaded script
+ }
+-
+-void CreateDetours()
+-{
+-	LightStyleDetour = DETOUR_CREATE_STATIC_FIXED(LightStyle, (void*)(g_engfuncs.pfnLightStyle));
+-}
+-
+-void DestroyDetours()
+-{
+-	LightStyleDetour->Destroy();
+-}
+diff --git a/modules/engine/engine.cpp b/modules/engine/engine.cpp
+index f574bfc..37f265d 100644
+--- a/modules/engine/engine.cpp
++++ b/modules/engine/engine.cpp
+@@ -25,7 +25,7 @@ char g_buffer[1024];
+ 
+ void UTIL_SetSize(edict_t *pev, const Vector &vecMin, const Vector &vecMax)
+ {
+-	SET_SIZE(ENT(pev), vecMin, vecMax);
++	SET_SIZE(pev, vecMin, vecMax);
+ }
+ 
+ edict_t *UTIL_FindEntityInSphere(edict_t *pStart, const Vector &vecCenter, float flRadius) {
+@@ -455,7 +455,7 @@ static cell AMX_NATIVE_CALL set_view(AMX *amx, cell *params) {
+ 			g_pFunctionTable_Post->pfnPlayerPostThink=PlayerPostThink_Post;
+ 
+ 			plinfo[iIndex].iViewType = CAMERA_3RDPERSON;
+-			pNewCamera = CREATE_NAMED_ENTITY(MAKE_STRING("info_target"));
++			pNewCamera = CREATE_NAMED_ENTITY(ALLOC_STRING("info_target"));
+ 
+ 			if (!pNewCamera)
+ 			{
+@@ -463,7 +463,7 @@ static cell AMX_NATIVE_CALL set_view(AMX *amx, cell *params) {
+ 				return 0;
+ 			}
+ 
+-			pNewCamera->v.classname = MAKE_STRING("VexdCam");
++			pNewCamera->v.classname = ALLOC_STRING("VexdCam");
+ 
+ 			SET_MODEL(pNewCamera, "models/rpgrocket.mdl");
+ 			SET_SIZE(pNewCamera, Vector(0, 0, 0), Vector(0, 0, 0));
+@@ -492,7 +492,7 @@ static cell AMX_NATIVE_CALL set_view(AMX *amx, cell *params) {
+ 			g_pFunctionTable_Post->pfnPlayerPostThink=PlayerPostThink_Post;
+ 
+ 			plinfo[iIndex].iViewType = CAMERA_UPLEFT;
+-			pNewCamera = CREATE_NAMED_ENTITY(MAKE_STRING("info_target"));
++			pNewCamera = CREATE_NAMED_ENTITY(ALLOC_STRING("info_target"));
+ 
+ 			if (!pNewCamera)
+ 			{
+@@ -500,7 +500,7 @@ static cell AMX_NATIVE_CALL set_view(AMX *amx, cell *params) {
+ 				return 0;
+ 			}
+ 
+-			pNewCamera->v.classname = MAKE_STRING("VexdCam");
++			pNewCamera->v.classname = ALLOC_STRING("VexdCam");
+ 
+ 			SET_MODEL(pNewCamera, "models/rpgrocket.mdl");
+ 			SET_SIZE(pNewCamera, Vector(0, 0, 0), Vector(0, 0, 0));
+@@ -529,7 +529,7 @@ static cell AMX_NATIVE_CALL set_view(AMX *amx, cell *params) {
+ 			g_pFunctionTable_Post->pfnPlayerPostThink=PlayerPostThink_Post;
+ 
+ 			plinfo[iIndex].iViewType = CAMERA_TOPDOWN;
+-			pNewCamera = CREATE_NAMED_ENTITY(MAKE_STRING("info_target"));
++			pNewCamera = CREATE_NAMED_ENTITY(ALLOC_STRING("info_target"));
+ 
+ 			if (!pNewCamera)
+ 			{
+@@ -537,7 +537,7 @@ static cell AMX_NATIVE_CALL set_view(AMX *amx, cell *params) {
+ 				return 0;
+ 			}
+ 
+-			pNewCamera->v.classname = MAKE_STRING("VexdCam");
++			pNewCamera->v.classname = ALLOC_STRING("VexdCam");
+ 
+ 			SET_MODEL(pNewCamera, "models/rpgrocket.mdl");
+ 			SET_SIZE(pNewCamera, Vector(0, 0, 0), Vector(0, 0, 0));
+@@ -580,9 +580,7 @@ static cell AMX_NATIVE_CALL set_lights(AMX *amx, cell *params) {
+ 	//Reset LastLights and store custom lighting
+ 	ke::SafeStrcpy(glinfo.szLastLights, sizeof(glinfo.szLastLights), szLights);
+ 
+-	LightStyleDetour->DisableDetour();
+ 	LIGHT_STYLE(0, glinfo.szLastLights);
+-	LightStyleDetour->EnableDetour();
+ 
+ 	// These make it so that players/weaponmodels look like whatever the lighting is
+ 	// at. otherwise it would color players under the skybox to these values.
+diff --git a/modules/engine/engine.h b/modules/engine/engine.h
+index 92bc911..8c6e1e6 100644
+--- a/modules/engine/engine.h
++++ b/modules/engine/engine.h
+@@ -26,7 +26,6 @@
+ #include <amtl/am-vector.h>
+ #include <amtl/am-string.h>
+ #include <amtl/am-algorithm.h>
+-#include <CDetour/detours.h>
+ #include <HLTypeConversion.h>
+ 
+ extern DLL_FUNCTIONS *g_pFunctionTable;
+@@ -50,7 +49,6 @@ extern int DispatchUseForward;
+ extern int VexdTouchForward;
+ extern int VexdServerForward;
+ 
+-extern CDetour *LightStyleDetour;
+ extern HLTypeConversion TypeConversion;
+ 
+ #define AMS_OFFSET 0.01
+@@ -183,6 +181,13 @@ void PlayerPostThink_Post(edict_t *pEntity);
+ void pfnTouch(edict_t *pToucher, edict_t *pTouched);
+ void Think(edict_t *pent);
+ void StartFrame_Post();
++void LightStyle(int style, const char *val);
++
++// Not provided by the Metamod-FWGS SDK headers.
++inline edict_t *FIND_ENTITY_BY_TARGET(edict_t *entStart, const char *pszName)
++{
++	return FIND_ENTITY_BY_STRING(entStart, "target", pszName);
++}
+ 
+ #define CHECK_ENTITY_SIMPLE(x) \
+ 	if (x < 0 || x > gpGlobals->maxEntities) { \
+diff --git a/modules/engine/forwards.cpp b/modules/engine/forwards.cpp
+index 56ef5ab..b4158c6 100644
+--- a/modules/engine/forwards.cpp
++++ b/modules/engine/forwards.cpp
+@@ -205,19 +205,19 @@ void PlayerPostThink_Post(edict_t *pEntity)
+ 
+ 		switch(plinfo[index].iViewType) {
+ 			case CAMERA_3RDPERSON:
+-				TRACE_LINE(vecSrc, vecSrc - (vecAiming * 128), ignore_monsters, ENT(pEntity), &tr);
++				TRACE_LINE(vecSrc, vecSrc - (vecAiming * 128), ignore_monsters, pEntity, &tr);
+ 				SET_VIEW(pEntity, pCamEnt);
+ 				pCamEnt->v.origin = tr.vecEndPos;
+ 				pCamEnt->v.angles = pEntity->v.v_angle;
+ 				break;
+ 			case CAMERA_UPLEFT:
+-				TRACE_LINE(vecSrc, vecSrc - ((vecAiming * 32) - ((gpGlobals->v_right * 15) + (gpGlobals->v_up * 15))), ignore_monsters, ENT(pEntity), &tr);
++				TRACE_LINE(vecSrc, vecSrc - ((vecAiming * 32) - ((gpGlobals->v_right * 15) + (gpGlobals->v_up * 15))), ignore_monsters, pEntity, &tr);
+ 				SET_VIEW(pEntity, pCamEnt);
+ 				pCamEnt->v.origin = tr.vecEndPos;
+ 				pCamEnt->v.angles = pEntity->v.v_angle;
+ 				break;
+ 			case CAMERA_TOPDOWN:
+-				TRACE_LINE(vecSrc, vecSrc + Vector(0,0,2048), dont_ignore_monsters, ENT(pEntity), &tr);
++				TRACE_LINE(vecSrc, vecSrc + Vector(0,0,2048), dont_ignore_monsters, pEntity, &tr);
+ 				SET_VIEW(pEntity, pCamEnt);
+ 				pCamEnt->v.origin = tr.vecEndPos;
+ 				pCamEnt->v.origin.z -= 40;
+diff --git a/modules/engine/globals.cpp b/modules/engine/globals.cpp
+index 5b41e28..cefdb30 100644
+--- a/modules/engine/globals.cpp
++++ b/modules/engine/globals.cpp
+@@ -19,10 +19,10 @@ static cell AMX_NATIVE_CALL get_global_float(AMX *amx, cell *params)
+ 
+ 	switch (params[1]) {
+ 		case GL_coop:
+-			returnValue = gpGlobals->coop;
++			returnValue = gpGlobals->coop_;
+ 			break;
+ 		case GL_deathmatch:
+-			returnValue = gpGlobals->deathmatch;
++			returnValue = gpGlobals->deathmatch_;
+ 			break;
+ 		case GL_force_retouch:
+ 			returnValue = gpGlobals->force_retouch;
+diff --git a/modules/engine/moduleconfig.h b/modules/engine/moduleconfig.h
+index 12e356c..ec61ea7 100644
+--- a/modules/engine/moduleconfig.h
++++ b/modules/engine/moduleconfig.h
+@@ -243,7 +243,7 @@
+ // #define FN_ServerExecute						ServerExecute
+ // #define FN_engClientCommand					engClientCommand
+ // #define FN_ParticleEffect					ParticleEffect
+-// #define FN_LightStyle						LightStyle
++#define FN_LightStyle						LightStyle
+ // #define FN_DecalIndex						DecalIndex
+ // #define FN_PointContents						PointContents
+ // #define FN_MessageBegin						MessageBegin
+diff --git a/modules/fun/fun.cpp b/modules/fun/fun.cpp
+index 2df866a..6904427 100644
+--- a/modules/fun/fun.cpp
++++ b/modules/fun/fun.cpp
+@@ -414,7 +414,7 @@ static cell AMX_NATIVE_CALL strip_user_weapons(AMX *amx, cell *params)
+ 	CHECK_PLAYER(index);
+ 
+ 	const auto pPlayer = TypeConversion.id_to_edict(index);
+-	const auto pEntity = CREATE_NAMED_ENTITY(MAKE_STRING("player_weaponstrip"));
++	const auto pEntity = CREATE_NAMED_ENTITY(ALLOC_STRING("player_weaponstrip"));
+ 
+ 	if (FNullEnt(pEntity))
+ 	{
 diff --git a/public/sdk/amxxmodule.cpp b/public/sdk/amxxmodule.cpp
 index 1be7b24..8d5332f 100644
 --- a/public/sdk/amxxmodule.cpp

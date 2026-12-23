@@ -48,6 +48,10 @@ Nexora usa otra adaptación de celdas ARM64 de 64 bits y parcheo APK; aquí se m
 - Asegurar empaquetado y extracción de ambas librerías en APK mediante CMake/Gradle existente. Confirmar nombres con unzip -l; no modificar workflow.
 
 ### B. Engine
+Estado (2026-12-23): portado. Ver "Engine module" en README.md. Compila y pasa en PC x86_64
+(motor simulado, tres cambios de mapa, ASan). Falta compilar el APK y probar en Android con
+engine-smoke.sma. Ojo para los próximos módulos: MAKE_STRING con literales falla en 64 bits,
+CDetour es código x86, y los headers de Metamod-FWGS usan coop_/deathmatch_.
 - modules/engine/{amxxapi,engine,entity,forwards,globals}.cpp, módulo como target aparte.
 - Revisar edict/entvars, índices, string_t, llamadas de engine y forwards; usar cabeceras Xash/Meta de esta build, comprobar todos los argumentos variádicos de MF_ExecuteForward (intptr_t para punteros de C++, valores Pawn de 32 bits). Verificar funciones obligatorias en engine table y ausencia de supuestos de GoldSrc.
 - Probar entity_get/set, create/remove entidad de prueba, trace, touch/think y callbacks al cambiar mapas.

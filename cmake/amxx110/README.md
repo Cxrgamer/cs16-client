@@ -28,7 +28,7 @@ Then create a local server (e.g. `map de_dust2`), and run:
     amxx plugins
 
 Expect AMX Mod X 1.10.0-android-stage2 under Metamod-FWGS 5:13. Native
-modules Fun and nVault are bundled (other native modules are disabled), and plugins start with an empty list on
+modules Fun, Engine and nVault are bundled (other native modules are disabled), and plugins start with an empty list on
 a clean installation. If there is a pre-existing AMXX config, it is not
 overwritten. Back it up and temporarily comment out existing plugin entries
 before the first trial, especially plugins using modules or private data.
@@ -43,7 +43,7 @@ The core creates missing directories and empty/comment-only configs in
 the actual Metamod game directory:
 
 * `cstrike/addons/amxmodx/configs/plugins.ini` — Pawn scripts only.
-* `cstrike/addons/amxmodx/configs/modules.ini` — native modules: uncomment `fun` and `nvault` for explicit startup loading.
+* `cstrike/addons/amxmodx/configs/modules.ini` — native modules: uncomment `fun`, `engine` and `nvault` for explicit startup loading (plugins that include them also load them automatically).
 * `cstrike/addons/amxmodx/plugins/` — compiled 32-bit-cell `.amxx` files.
 * `cstrike/addons/amxmodx/logs/` — plugin logs.
 
@@ -58,6 +58,24 @@ plugin_init, task, sum=40 and float=20.0, and plugin_end on map change.
 Do not enable the upstream default admin/statistics suite until dependencies
 are ported. Missing default language files or common.games gamedata may
 produce warnings; desktop gamedata signatures are not valid Android offsets.
+
+## Engine module
+
+Compile `engine-smoke.sma`, add `engine-smoke.amxx` to plugins.ini, start an
+offline local server, join a team and run `amxx_engine_smoke` (it switches to
+third person and removes your weapons on purpose). Then use the flashlight,
+drop and pick up a weapon, shoot, and run `amxx_engine_report`, which restores
+camera and lights. Repeat after a map change.
+
+Differences from upstream in this port:
+
+* `set_lights` watches the light style with a Metamod engine hook; upstream
+  patches x86 machine code, which cannot work on ARM. Light changes made by
+  other native modules directly through the engine are not observed.
+* Literal class names use `ALLOC_STRING` instead of `MAKE_STRING`: a 32-bit
+  `string_t` cannot reach a module literal that is more than 2 GiB from the
+  string pool. This also applies to Fun `strip_user_weapons`.
+* Camera and precache state are reset on every map change.
 
 ## Port design
 
@@ -85,10 +103,10 @@ Cxrgamer/nexora (6d55dc2) uses a separate 64-bit-cell ARM64 branch;
 this stage instead retains conventional 32-bit Pawn bytecode. Its
 API-24 NDK build and APK patching method are not reused.
 
-Fun/nVault are now built against the matched headers with 32-bit cells,
-packaged per ABI, and resolved through an explicit allowlist. Test them
-on Android before enabling other modules. See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
-Next: Engine, CStrike,
+Fun, Engine and nVault are built against the matched headers with 32-bit cells,
+packaged per ABI, and resolved through an explicit allowlist. Fun and nVault
+were confirmed loading on an ARM64 device; Engine has not run on a device yet. See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
+Next: CStrike,
 CSX and Fakemeta require pointer-width/edict/private-data verification.
 Ham Sandwich needs ARM-safe virtual-call trampolines and per-ABI
 gamedata/vtable verification; ReAPI requires ReGameDLL API checks,
@@ -117,8 +135,8 @@ using their respective `verify-android.py` scripts. Run:
 The VM test executes actual upstream patched interpreter bytecode on
 x86_64 with a 32-bit cell, including native registration/reregistration,
 relative branch/call/return. The Metamod test uses a dummy startup
-plugin; the attach test uses the actual AMXX core, Fun and nVault and a simulated engine
-(asserts 2 modules, 2 correct).
+plugin; the attach test uses the actual AMXX core, Fun, Engine and nVault and a simulated
+engine (asserts 3 modules, 3 correct).
 It intentionally does not exercise real Android runtime or map lifecycle.
 
 Device acceptance is still required: stage-1 map change on both ABIs;
