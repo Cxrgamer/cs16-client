@@ -28,7 +28,7 @@ Then create a local server (e.g. `map de_dust2`), and run:
     amxx plugins
 
 Expect AMX Mod X 1.10.0-android-stage2 under Metamod-FWGS 5:13. Native
-modules are deliberately disabled, and plugins start with an empty list on
+modules Fun and nVault are bundled (other native modules are disabled), and plugins start with an empty list on
 a clean installation. If there is a pre-existing AMXX config, it is not
 overwritten. Back it up and temporarily comment out existing plugin entries
 before the first trial, especially plugins using modules or private data.
@@ -43,7 +43,7 @@ The core creates missing directories and empty/comment-only configs in
 the actual Metamod game directory:
 
 * `cstrike/addons/amxmodx/configs/plugins.ini` — Pawn scripts only.
-* `cstrike/addons/amxmodx/configs/modules.ini` — native modules, reserved.
+* `cstrike/addons/amxmodx/configs/modules.ini` — native modules: uncomment `fun` and `nvault` for explicit startup loading.
 * `cstrike/addons/amxmodx/plugins/` — compiled 32-bit-cell `.amxx` files.
 * `cstrike/addons/amxmodx/logs/` — plugin logs.
 
@@ -85,10 +85,10 @@ Cxrgamer/nexora (6d55dc2) uses a separate 64-bit-cell ARM64 branch;
 this stage instead retains conventional 32-bit Pawn bytecode. Its
 API-24 NDK build and APK patching method are not reused.
 
-Next, build native modules against the exact matched headers and
-32-bit cells; package per-ABI `.so` files inside the APK and use an
-explicit allowlist rather than accepting desktop x86 binaries.
-Start with Fun/nVault (no private-data offsets). Then Engine, CStrike,
+Fun/nVault are now built against the matched headers with 32-bit cells,
+packaged per ABI, and resolved through an explicit allowlist. Test them
+on Android before enabling other modules. See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
+Next: Engine, CStrike,
 CSX and Fakemeta require pointer-width/edict/private-data verification.
 Ham Sandwich needs ARM-safe virtual-call trampolines and per-ABI
 gamedata/vtable verification; ReAPI requires ReGameDLL API checks,
@@ -117,7 +117,8 @@ using their respective `verify-android.py` scripts. Run:
 The VM test executes actual upstream patched interpreter bytecode on
 x86_64 with a 32-bit cell, including native registration/reregistration,
 relative branch/call/return. The Metamod test uses a dummy startup
-plugin; the attach test uses the actual AMXX core and a simulated engine.
+plugin; the attach test uses the actual AMXX core, Fun and nVault and a simulated engine
+(asserts 2 modules, 2 correct).
 It intentionally does not exercise real Android runtime or map lifecycle.
 
 Device acceptance is still required: stage-1 map change on both ABIs;

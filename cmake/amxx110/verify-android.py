@@ -6,14 +6,22 @@ import sys
 
 def verify(readelf, path, klass, machine, suffix):
     path = pathlib.Path(path)
-    assert path.name == f"libamxmodx_android_{suffix}.so", path
+    stem = path.name.removesuffix(f"_android_{suffix}.so")
+    assert path.name == f"{stem}_android_{suffix}.so" and stem in {
+        "libamxmodx", "libamxx_fun", "libamxx_nvault"
+    }, path
     data = subprocess.check_output([readelf, "-h", "-l", "-d", "-n", "--dyn-syms", "--wide", str(path)], text=True)
     assert re.search(r"Class:\s+" + klass + r"\b", data)
     assert re.search(r"Machine:\s+" + machine + r"\b", data)
     assert re.search(r"description data: 15 00 00 00\b", data), "API != 21"
     needed = set(re.findall(r"Shared library: \[(.*?)\]", data))
     assert needed <= {"libc.so", "libdl.so", "libm.so", "libz.so"}, needed
-    for name in ("Meta_Query", "Meta_Attach", "Meta_Detach", "GiveFnptrsToDll"):
+    exports = []
+    if stem in {"libamxmodx", "libamxx_fun"}:
+        exports += ["Meta_Query", "Meta_Attach", "Meta_Detach", "GiveFnptrsToDll"]
+    if stem != "libamxmodx":
+        exports += ["AMXX_Query", "AMXX_Attach", "AMXX_Detach"]
+    for name in exports:
         assert re.search(r"\bGLOBAL\s+DEFAULT\s+\d+\s+"+name+r"\s*$", data, re.M), name
     loads = [line for line in data.splitlines() if line.strip().startswith("LOAD ")]
     assert loads and all(int(line.split()[-1], 16) >= 16384 for line in loads)

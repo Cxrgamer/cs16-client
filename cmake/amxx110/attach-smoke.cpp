@@ -31,9 +31,9 @@ static char *getkey(char*,const char *key) { return const_cast<char*>(localinfo[
 static void setkey(char*,const char *key,const char *value) { localinfo[key]=value; }
 static int checkparm(const char *name,char**) { return !strcmp(name,"-amxx"); }
 static int dedicated() { return 0; }
-static const char *cmdarg(int i) { return i == 0 ? "amxx" : "version"; }
+static const char *cmdarg(int i) { return i == 0 ? "amxx" : "modules"; }
 static int cmdargc() { return 2; }
-static const char *cmdargs() { return "version"; }
+static const char *cmdargs() { return "modules"; }
 int main(int argc,char **argv) {
     assert(argc==3);
     setenv("XASH3D_GAMELIBDIR",argv[2],1);
@@ -52,6 +52,7 @@ int main(int argc,char **argv) {
     auto give=reinterpret_cast<void(*)(enginefuncs_t*,globalvars_t*)>(dlsym(mm,"GiveFnptrsToDll"));
     assert(give); give(&engine,&globals);
     assert(cvars.count("amxmodx_version") && cmds.count("amxx"));
+    cmds.at("amxx")();
     printf("PASS: real AMXX Meta_Attach, cvar and command registration\n");
     fflush(stdout);
     // Startup only. Map lifecycle and engine shutdown must be exercised on device.

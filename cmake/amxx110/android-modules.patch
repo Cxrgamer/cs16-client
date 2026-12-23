@@ -1,0 +1,143 @@
+diff --git a/amxmodx/CModule.cpp b/amxmodx/CModule.cpp
+index c670ecc..74988cf 100755
+--- a/amxmodx/CModule.cpp
++++ b/amxmodx/CModule.cpp
+@@ -74,22 +74,14 @@ void CModule::clear(bool clearFilename)
+ 
+ bool CModule::attachMetamod(const char *mmfile, PLUG_LOADTIME now)
+ {
+-	void **handle;
+-	void *dummy = NULL;
+-
+-	if (!m_Handle)
+-		handle = &dummy;
+-	else
+-		handle = (void **)&m_Handle;
+-
+-	int res = LoadMetamodPlugin(mmfile, handle, now);
+-
+-	if (!res)
+-	{
+-		m_Metamod = false;
+-	}
+-
+-	return true;
++    // Keep the AMXX dlopen reference separate from Metamod's reference.
++    void *metaHandle = nullptr;
++    if (!LoadMetamodPlugin(mmfile, &metaHandle, now)) {
++        m_Metamod = false;
++        m_Status = MODULE_BADLOAD;
++        return false;
++    }
++    return true;
+ }
+ 
+ //this ugly function is ultimately something like O(n^4).
+diff --git a/amxmodx/meta_api.cpp b/amxmodx/meta_api.cpp
+index cec5920..7d2a601 100755
+--- a/amxmodx/meta_api.cpp
++++ b/amxmodx/meta_api.cpp
+@@ -1656,7 +1656,7 @@ static void CS16_InitLayout()
+     struct Entry { const char *path; const char *contents; };
+     const Entry files[] = {
+         {"addons/amxmodx/configs/plugins.ini", "; Experimental AMXX 1.10: add trusted .amxx plugins here.\n"},
+-        {"addons/amxmodx/configs/modules.ini", "; Native modules disabled during core validation.\n"},
++        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, nvault (autoload or uncomment).\n;fun\n;nvault\n"},
+         {"addons/amxmodx/configs/core.ini", "; AMXX defaults\n"},
+         {"addons/amxmodx/configs/amxx.cfg", "// Experimental AMXX 1.10 core\n"}
+     };
+diff --git a/amxmodx/modules.cpp b/amxmodx/modules.cpp
+index 940052b..b457b2e 100755
+--- a/amxmodx/modules.cpp
++++ b/amxmodx/modules.cpp
+@@ -821,26 +821,19 @@ bool ConvertModuleName(const char *pathString, char *path)
+ 
+ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool noFileBail)
+ {
+-    // Stage 2 validates the core first. Desktop .so files cannot be used on Android.
+-    report_error(1, "[AMXX] Native module %s disabled in Android core stage", shortname);
+-    return false;
+-	char pathString[PLATFORM_MAX_PATH];
+-	char path[PLATFORM_MAX_PATH];
+-
+-	build_pathname_r(
+-		pathString,
+-		sizeof(pathString),
+-		"%s/%s",
+-		get_localinfo("amxx_modulesdir", "addons/amxmodx/modules"),
+-		shortname);
+-
+-	if (simplify)
+-	{
+-		if (!ConvertModuleName(pathString, path))
+-			return false;
+-	} else {
+-		strncopy(path, pathString, sizeof(path));
+-	}
++    // Resolve only modules shipped in the current APK ABI, never arbitrary paths.
++    const char *name = nullptr;
++    if (!strcmp(shortname, "fun")) name = "fun";
++    else if (!strcmp(shortname, "nvault")) name = "nvault";
++    if (!name || !simplify) {
++        if (!noFileBail) report_error(1, "[AMXX] Android native module unavailable: %s", shortname);
++        return false;
++    }
++    const char *dir = getenv("XASH3D_GAMELIBDIR");
++    char path[PLATFORM_MAX_PATH];
++    if (!dir || dir[0] != '/') return false;
++    int len = snprintf(path, sizeof(path), "%s/libamxx_%s%s", dir, name, CS16_MODULE_SUFFIX);
++    if (len < 0 || size_t(len) >= sizeof(path)) return false;
+ 
+ 	if (noFileBail)
+ 	{
+@@ -912,12 +905,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
+ 
+ 	if (module->IsMetamod())
+ 	{
+-		char *mmpathname = build_pathname_addons(
+-							"%s/%s",
+-							get_localinfo("amxx_modulesdir", "addons/amxmodx/modules"),
+-							shortname);
+-		ConvertModuleName(mmpathname, path);
+-		module->attachMetamod(path, now);
++        if (!module->attachMetamod(path, now)) {
++            report_error(1, "[AMXX] Metamod refused native module %s", path);
++            return false;
++        }
+ 	}
+ 
+ 	bool retVal = module->attachModule();
+diff --git a/public/sdk/amxxmodule.cpp b/public/sdk/amxxmodule.cpp
+index 1be7b24..8d5332f 100644
+--- a/public/sdk/amxxmodule.cpp
++++ b/public/sdk/amxxmodule.cpp
+@@ -2220,7 +2220,7 @@ static META_FUNCTIONS g_MetaFunctions_Table =
+ 	GetEngineFunctions_Post
+ };
+ 
+-C_DLLEXPORT int Meta_Query(const char *ifvers, plugin_info_t **pPlugInfo, mutil_funcs_t *pMetaUtilFuncs)
++C_DLLEXPORT int Meta_Query(char *ifvers, plugin_info_t **pPlugInfo, mutil_funcs_t *pMetaUtilFuncs)
+ {
+ 	if ((int) CVAR_GET_FLOAT("developer") != 0)
+ 		UTIL_LogPrintf("[%s] dev: called: Meta_Query; version=%s, ours=%s\n", 
+diff --git a/public/sdk/amxxmodule.h b/public/sdk/amxxmodule.h
+index ea635af..13f28e6 100644
+--- a/public/sdk/amxxmodule.h
++++ b/public/sdk/amxxmodule.h
+@@ -360,7 +360,7 @@ typedef struct tagAMX {
+   cell stp              PACKED; /* top of the stack: relative to base + amxhdr->dat */
+   int flags             PACKED; /* current status, see amx_Flags() */
+   /* user data */
+-  long usertags[AMX_USERNUM] PACKED;
++  void _FAR *usertags[AMX_USERNUM] PACKED;
+   //okay userdata[3] in AMX Mod X is for the CPlugin * pointer
+   //we're also gonna set userdata[2] to a special debug structure
+   void _FAR *userdata[AMX_USERNUM] PACKED;
+@@ -422,6 +422,7 @@ enum {
+ 
+ #ifdef USE_METAMOD
+ void UTIL_LogPrintf( const char *fmt, ... );
++class CBaseEntity;
+ void UTIL_HudMessage(CBaseEntity *pEntity, const hudtextparms_t &textparms, const char *pMessage);
+ short FixedSigned16( float value, float scale );
+ unsigned short FixedUnsigned16( float value, float scale );
