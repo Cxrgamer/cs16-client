@@ -34,7 +34,7 @@ index c670ecc..74988cf 100755
  
  //this ugly function is ultimately something like O(n^4).
 diff --git a/amxmodx/meta_api.cpp b/amxmodx/meta_api.cpp
-index cec5920..face2b6 100755
+index cec5920..508f624 100755
 --- a/amxmodx/meta_api.cpp
 +++ b/amxmodx/meta_api.cpp
 @@ -1656,7 +1656,7 @@ static void CS16_InitLayout()
@@ -42,15 +42,15 @@ index cec5920..face2b6 100755
      const Entry files[] = {
          {"addons/amxmodx/configs/plugins.ini", "; Experimental AMXX 1.10: add trusted .amxx plugins here.\n"},
 -        {"addons/amxmodx/configs/modules.ini", "; Native modules disabled during core validation.\n"},
-+        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, nvault (autoload or uncomment).\n;fun\n;engine\n;nvault\n"},
++        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, cstrike, nvault (autoload or uncomment).\n;fun\n;engine\n;cstrike\n;nvault\n"},
          {"addons/amxmodx/configs/core.ini", "; AMXX defaults\n"},
          {"addons/amxmodx/configs/amxx.cfg", "// Experimental AMXX 1.10 core\n"}
      };
 diff --git a/amxmodx/modules.cpp b/amxmodx/modules.cpp
-index 940052b..85f2587 100755
+index 940052b..9318580 100755
 --- a/amxmodx/modules.cpp
 +++ b/amxmodx/modules.cpp
-@@ -821,26 +821,20 @@ bool ConvertModuleName(const char *pathString, char *path)
+@@ -821,26 +821,21 @@ bool ConvertModuleName(const char *pathString, char *path)
  
  bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool noFileBail)
  {
@@ -79,6 +79,7 @@ index 940052b..85f2587 100755
 +    if (!strcmp(shortname, "fun")) name = "fun";
 +    else if (!strcmp(shortname, "nvault")) name = "nvault";
 +    else if (!strcmp(shortname, "engine")) name = "engine";
++    else if (!strcmp(shortname, "cstrike")) name = "cstrike";
 +    if (!name || !simplify) {
 +        if (!noFileBail) report_error(1, "[AMXX] Android native module unavailable: %s", shortname);
 +        return false;
@@ -91,7 +92,7 @@ index 940052b..85f2587 100755
  
  	if (noFileBail)
  	{
-@@ -912,12 +906,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
+@@ -912,12 +907,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
  
  	if (module->IsMetamod())
  	{
@@ -108,6 +109,1352 @@ index 940052b..85f2587 100755
  	}
  
  	bool retVal = module->attachModule();
+diff --git a/modules/cstrike/cstrike/CstrikeDatas.h b/modules/cstrike/cstrike/CstrikeDatas.h
+index 81a0297..7942577 100644
+--- a/modules/cstrike/cstrike/CstrikeDatas.h
++++ b/modules/cstrike/cstrike/CstrikeDatas.h
+@@ -202,6 +202,7 @@ enum usp_e
+ /**
+  * States of gameplay zones.
+  */
++#ifndef SIGNAL_BUY // the Metamod SDK already defines these as macros
+ enum SignalState
+ {
+ 	SIGNAL_BUY       = (1 << 0),
+@@ -210,6 +211,7 @@ enum SignalState
+ 	SIGNAL_ESCAPE    = (1 << 3),
+ 	SIGNAL_VIPSAFETY = (1 << 4),
+ };
++#endif
+ 
+ /**
+  * Default team indexes.
+diff --git a/modules/cstrike/cstrike/CstrikeHacks.cpp b/modules/cstrike/cstrike/CstrikeHacks.cpp
+index 2e0f27a..0f47054 100644
+--- a/modules/cstrike/cstrike/CstrikeHacks.cpp
++++ b/modules/cstrike/cstrike/CstrikeHacks.cpp
+@@ -15,8 +15,8 @@
+ #include "CstrikeUtils.h"
+ #include "CstrikeHacks.h"
+ #include "CstrikeItemsInfos.h"
+-#include <resdk/mod_rehlds_api.h>
+ #include <resdk/mod_regamedll_api.h>
++#include "cs16_offsets.h"
+ 
+ int ForwardInternalCommand = -1;
+ int ForwardOnBuy           = -1;
+@@ -26,21 +26,8 @@ bool HasInternalCommandForward;
+ bool HasOnBuyAttemptForward;
+ bool HasOnBuyForward;
+ 
+-int *UseBotArgs;
+-const char **BotArgs;
+-
+-CDetour *ClientCommandDetour;
+-CDetour *GiveShieldDetour;
+-CDetour *GiveNamedItemDetour;
+-CDetour *AddAccountDetour;
+-CDetour *CanPlayerBuyDetour;
+-CDetour *CanBuyThisDetour;
+-CDetour *GiveDefaultItemsDetour;
+-CDetour *BuyGunAmmoDetour;
+-
+ CreateNamedEntityFunc       CS_CreateNamedEntity;
+ UTIL_FindEntityByStringFunc CS_UTIL_FindEntityByString;
+-GetWeaponInfoFunc           GetWeaponInfo;
+ AddEntityHashValueFunc      AddEntityHashValue;
+ RemoveEntityHashValueFunc   RemoveEntityHashValue;
+ 
+@@ -49,76 +36,52 @@ bool TriggeredFromCommand;
+ bool BlockMoneyUpdate;
+ bool BlockAmmosUpdate;
+ 
+-// CBasePlayer members.
+-TypeDescription TeamDesc;
+-TypeDescription MenuDesc;
+-TypeDescription NvgsDesc;
+-TypeDescription DefuserDesc;
+-TypeDescription SignalsDesc;
+-TypeDescription MoneyDesc;
+-
+-// GameRules members.
+-TypeDescription BombTargetDesc;
+-
+-// Engine global variables.
+-server_static_t *ServerStatic;
+-server_t *Server;
+-
+-// Mod global variable
+-void **GameRules;
+-void *GameRulesRH;
+-
+-bool HasReHlds;
+ bool HasReGameDll;
+ 
+ bool HasRestricteditem_Enabled;
+ bool InternalCommand_Enabled;
+ bool GiveDefaultItems_Enabled;
+ 
++static int TeamOffset;
++static int MenuOffset;
++static int SignalsOffset;
++
++// Android port: everything goes through the ReGameDLL API of the bundled game
++// library. Upstream's fallbacks patch x86 code and read PC binary signatures,
++// so they are not built. Field offsets come from cs16_offsets.cpp.
+ void InitializeHacks()
+ {
+-	HasReHlds    = RehldsApi_Init();
+ 	HasReGameDll = RegamedllApi_Init();
+ 
+-	CtrlDetours_ClientCommand(true);
+-	CtrlDetours_BuyCommands(true);
+-	CtrlDetours_Natives(true);
++	if (!HasReGameDll)
++	{
++		MF_Log("ReGameDLL API is not available - CS_* forwards, cs_create_entity, cs_find_ent_by_*, cs_set_ent_class, cs_get_weapon_info and cs_set_no_knives are disabled");
++		return;
++	}
++
++	TeamOffset    = cs16_offset("CBasePlayer", "m_iTeam");
++	MenuOffset    = cs16_offset("CBasePlayer", "m_iMenu");
++	SignalsOffset = cs16_offset("CBasePlayer", "m_signals");
+ 
+ 	InitFuncsAddresses();
+-	InitClassMembers();
+-	InitGlobalVars();
++	ToggleHook_ClientCommands(true);
++	ToggleHook_BuyCommands(true);
+ }
+ 
+ void ShutdownHacks()
+ {
+-	CtrlDetours_ClientCommand(false);
+-	CtrlDetours_BuyCommands(false);
+-	CtrlDetours_Natives(false);
++	ToggleHook_ClientCommands(false);
++	ToggleHook_BuyCommands(false);
++	ToggleHook_GiveDefaultItems(false);
+ }
+ 
+ #undef CMD_ARGV
+ 
+ const char *CMD_ARGV(int i)
+ {
+-	if (HasReGameDll)
+-	{
+-		return ReGameFuncs->Cmd_Argv(i);
+-	}
+-	else if (*UseBotArgs)
+-	{
+-		if (i < 4)
+-		{
+-			return BotArgs[i];
+-		}
+-
+-		return nullptr;
+-	}
+-
+-	return g_engfuncs.pfnCmd_Argv(i);
++	return HasReGameDll ? ReGameFuncs->Cmd_Argv(i) : g_engfuncs.pfnCmd_Argv(i);
+ }
+ 
+-void (*C_ClientCommand_Actual)(edict_t *) = nullptr;
+-
+ void ClientCommand_Custom(edict_t *pEdict, const char *command, const char *arg1, IReGameHook_InternalCommand *chain = nullptr)
+ {
+ 	auto client = TypeConversion.edict_to_id(pEdict);
+@@ -160,11 +123,11 @@ void ClientCommand_Custom(edict_t *pEdict, const char *command, const char *arg1
+ 						/* Menu_BuyItem          */ { 0, CSI_VEST, CSI_VESTHELM, CSI_FLASHBANG, CSI_HEGRENADE, CSI_SMOKEGRENADE, CSI_NVGS, CSI_DEFUSER, CSI_SHIELD }
+ 					};
+ 
+-					auto menuId = get_pdata<int>(pEdict, MenuDesc.fieldOffset);
++					auto menuId = get_pdata<int>(pEdict, MenuOffset);
+ 
+ 					if (menuId >= Menu_Buy && menuId <= Menu_BuyItem)
+ 					{
+-						switch (get_pdata<int>(pEdict, TeamDesc.fieldOffset))
++						switch (get_pdata<int>(pEdict, TeamOffset))
+ 						{
+ 							case TEAM_T: CurrentItemId = menuItemsTe[menuId - 4][slot]; break; // -4 because array is zero-based and Menu_Buy* constants starts from 4.
+ 							case TEAM_CT:CurrentItemId = menuItemsCt[menuId - 4][slot]; break;
+@@ -174,7 +137,7 @@ void ClientCommand_Custom(edict_t *pEdict, const char *command, const char *arg1
+ 			}
+ 			else // Handling buy via alias
+ 			{
+-				if (get_pdata<CUnifiedSignals>(pEdict, SignalsDesc.fieldOffset).GetState() & SIGNAL_BUY) // Are we inside the buy zone?
++				if (get_pdata<CUnifiedSignals>(pEdict, SignalsOffset).GetState() & SIGNAL_BUY) // Are we inside the buy zone?
+ 				{
+ 					AliasInfo info;
+ 					char commandLowered[32];
+@@ -189,7 +152,7 @@ void ClientCommand_Custom(edict_t *pEdict, const char *command, const char *arg1
+ 			}
+ 		}
+ 
+-		if (HasInternalCommandForward && (HasReGameDll || *UseBotArgs) && MF_ExecuteForward(ForwardInternalCommand, client, CMD_ARGV(0)) > 0)
++		if (HasInternalCommandForward && MF_ExecuteForward(ForwardInternalCommand, client, CMD_ARGV(0)) > 0)
+ 		{
+ 			return;
+ 		}
+@@ -202,16 +165,11 @@ void ClientCommand_Custom(edict_t *pEdict, const char *command, const char *arg1
+ 
+ 	TriggeredFromCommand = CurrentItemId != CSI_NONE;
+ 
+-	chain ? chain->callNext(pEdict, command, arg1) : C_ClientCommand_Actual(pEdict);
++	chain->callNext(pEdict, command, arg1);
+ 
+ 	TriggeredFromCommand = BlockMoneyUpdate = BlockAmmosUpdate = false;
+ }
+ 
+-void C_ClientCommand(edict_t* pEdict) // void ClientCommand(edict_t *pEntity)
+-{
+-	ClientCommand_Custom(pEdict, CMD_ARGV(0), CMD_ARGV(1));
+-}
+-
+ void InternalCommand_RH(IReGameHook_InternalCommand* chain, edict_t *pEdict, const char *command, const char *arg1)
+ {
+ 	ClientCommand_Custom(pEdict, CMD_ARGV(0), CMD_ARGV(1), chain);
+@@ -234,18 +192,6 @@ edict_s* OnCreateNamedEntity(int classname)
+ 	RETURN_META_VALUE(MRES_IGNORED, nullptr);
+ }
+ 
+-DETOUR_DECL_MEMBER0(GiveDefaultItems, void)  // void CBasePlayer::GiveDefaultItems(void)
+-{
+-	if (NoKnivesMode)
+-	{
+-		g_pengfuncsTable->pfnCreateNamedEntity = OnCreateNamedEntity;
+-	}
+-
+-	DETOUR_MEMBER_CALL(GiveDefaultItems)();
+-
+-	g_pengfuncsTable->pfnCreateNamedEntity = nullptr;
+-}
+-
+ void GiveDefaultItems_RH(IReGameHook_CBasePlayer_GiveDefaultItems *chain, class CBasePlayer *pPlayer)
+ {
+ 	if (NoKnivesMode)
+@@ -258,127 +204,6 @@ void GiveDefaultItems_RH(IReGameHook_CBasePlayer_GiveDefaultItems *chain, class
+ 	g_pengfuncsTable->pfnCreateNamedEntity = nullptr;
+ }
+ 
+-DETOUR_DECL_MEMBER1(CanPlayerBuy, bool, bool, display)  // bool CBasePlayer::CanPlayerBuy(bool display)
+-{
+-	auto canBuy = DETOUR_MEMBER_CALL(CanPlayerBuy)(display);
+-
+-	if (!canBuy || !TriggeredFromCommand || !(CurrentItemId == CSI_NVGS || CurrentItemId == CSI_DEFUSER))
+-	{
+-		return canBuy;
+-	}
+-
+-	auto pPlayer  = TypeConversion.cbase_to_edict(this);
+-	auto playerId = TypeConversion.edict_to_id(pPlayer);
+-
+-	if (!MF_IsPlayerAlive(playerId))
+-	{
+-		return canBuy;
+-	}
+-
+-	auto allowedToBuy = false;
+-	auto itemPrice = ItemsManager.GetItemPrice(CurrentItemId);
+-
+-	switch (CurrentItemId)
+-	{
+-		case CSI_NVGS:
+-		{
+-			allowedToBuy = !get_pdata<bool>(pPlayer, NvgsDesc.fieldOffset) &&
+-							get_pdata<int>(pPlayer, MoneyDesc.fieldOffset) >= itemPrice;
+-			break;
+-		}
+-		case CSI_DEFUSER:
+-		{
+-			allowedToBuy = !get_pdata<bool>(pPlayer, DefuserDesc.fieldOffset)        &&
+-							get_pdata<int>(pPlayer, TeamDesc.fieldOffset) == TEAM_CT &&
+-							get_pdata<bool>(*GameRules, BombTargetDesc.fieldOffset)  &&
+-							get_pdata<int>(pPlayer, MoneyDesc.fieldOffset) >= itemPrice;
+-			break;
+-		}
+-	}
+-
+-	if (allowedToBuy && MF_ExecuteForward(ForwardOnBuy, playerId, CurrentItemId) > 0)
+-	{
+-		canBuy = false;
+-	}
+-
+-	return canBuy;
+-}
+-
+-DETOUR_DECL_STATIC2(CanBuyThis, bool, void*, pvPlayer, int, weaponId) // bool CanBuyThis(CBasePlayer *pPlayer, int weaponId)
+-{
+-	auto canBuy = DETOUR_STATIC_CALL(CanBuyThis)(pvPlayer, weaponId);
+-
+-	if (!canBuy || !TriggeredFromCommand || !((1 << CurrentItemId & CSI_ALL_GUNS) || CurrentItemId == CSI_SHIELD))
+-	{
+-		return canBuy;
+-	}
+-
+-	auto playerId = TypeConversion.cbase_to_id(pvPlayer);
+-
+-	if (MF_IsPlayerAlive(playerId) && get_pdata<int>(pvPlayer, MoneyDesc.fieldOffset) >= ItemsManager.GetItemPrice(CurrentItemId))
+-	{
+-		if (MF_ExecuteForward(ForwardOnBuy, playerId, CurrentItemId) > 0)
+-		{
+-			canBuy = false;
+-		}
+-	}
+-
+-	return canBuy;
+-}
+-
+-DETOUR_DECL_STATIC3(BuyGunAmmo, bool, void*, player, int, nSlot, bool, bBlinkMoney) // bool BuyGunAmmo(CBasePlayer *player, int nSlot, bool bBlinkMoney)
+-{
+-	auto result = DETOUR_STATIC_CALL(BuyGunAmmo)(player, nSlot, bBlinkMoney);
+-
+-	if (result && BlockAmmosUpdate)
+-	{
+-		BlockAmmosUpdate = false;
+-		return false;
+-	}
+-
+-	return result;
+-}
+-
+-DETOUR_DECL_MEMBER1(GiveNamedItem, void, const char*, pszName) // void CBasePlayer::GiveNamedItem(const char *pszName)
+-{
+-	if (TriggeredFromCommand)
+-	{
+-		switch (CurrentItemId)
+-		{
+-			case CSI_VEST:
+-			case CSI_VESTHELM:
+-			case CSI_FLASHBANG:
+-			case CSI_HEGRENADE:
+-			case CSI_SMOKEGRENADE:
+-			case CSI_PRIAMMO:
+-			case CSI_SECAMMO:
+-			{
+-				auto playerId = TypeConversion.cbase_to_id(this);
+-
+-				if (MF_IsPlayerAlive(playerId) && MF_ExecuteForward(ForwardOnBuy, playerId, CurrentItemId) > 0)
+-				{
+-					BlockAmmosUpdate = CurrentItemId == CSI_PRIAMMO || CurrentItemId == CSI_SECAMMO;
+-					BlockMoneyUpdate = true;
+-					return;
+-				}
+-			}
+-		}
+-	}
+-
+-	DETOUR_MEMBER_CALL(GiveNamedItem)(pszName);
+-}
+-
+-DETOUR_DECL_MEMBER2(AddAccount, void, int, amount, bool, bTrackChange) // void CBasePlayer::AddAccount(int amount, bool bTrackChange)
+-{
+-	if (BlockMoneyUpdate)
+-	{
+-		BlockMoneyUpdate = false;
+-		return;
+-	}
+-
+-	DETOUR_MEMBER_CALL(AddAccount)(amount, bTrackChange);
+-}
+-
+ bool CBasePlayer_HasRestrictItem_RH(IReGameHook_CBasePlayer_HasRestrictItem *chain, class CBasePlayer *pPlayer, ItemID item, ItemRestType type)
+ {
+ 	if (type == ITEM_TYPE_BUYING && CurrentItemId != CSI_NONE)
+@@ -409,432 +234,69 @@ bool BuyGunAmmo_RH(IReGameHook_BuyGunAmmo *chain, class CBasePlayer *pPlayer, cl
+ 	return chain->callNext(pPlayer, pWeapon, blinkMoney);
+ }
+ 
+-void ToggleDetour(CDetour *detour, bool enable)
+-{
+-	if (detour)
+-	{
+-		(enable) ? detour->EnableDetour() : detour->DisableDetour();
+-	}
+-}
+-
+-void DestroyDetour(CDetour *&detour)
+-{
+-	if (detour)
+-	{
+-		detour->Destroy();
+-		detour = nullptr;
+-	}
+-}
+-
+-
+-void CtrlDetours_ClientCommand(bool set)
+-{
+-	if (set)
+-	{
+-		if (HasReGameDll)
+-		{
+-			if (!InternalCommand_Enabled)
+-			{
+-				ReGameHookchains->InternalCommand()->registerHook(InternalCommand_RH);
+-				InternalCommand_Enabled = true;
+-			}
+-		}
+-		else
+-		{
+-			auto base = reinterpret_cast<void *>(MDLL_ClientCommand);
+-
+-#if defined(KE_WINDOWS)
+-
+-			TypeDescription type;
+-
+-			if (MainConfig->GetOffset("UseBotArgs", &type))
+-			{
+-				UseBotArgs = get_pdata<decltype(UseBotArgs)>(base, type.fieldOffset);
+-			}
+-
+-			if (MainConfig->GetOffset("BotArgs", &type))
+-			{
+-				BotArgs = get_pdata<decltype(BotArgs)>(base, type.fieldOffset);
+-			}
+-#else
+-			void *address = nullptr;
+-
+-			if (MainConfig->GetMemSig("UseBotArgs", &address))
+-			{
+-				UseBotArgs = reinterpret_cast<decltype(UseBotArgs)>(address);
+-			}
+-
+-			if (MainConfig->GetMemSig("BotArgs", &address))
+-			{
+-				BotArgs = reinterpret_cast<decltype(BotArgs)>(address);
+-			}
+-#endif
+-			ClientCommandDetour = DETOUR_CREATE_STATIC_FIXED(C_ClientCommand, base);
+-
+-			if (!ClientCommandDetour)
+-			{
+-				MF_Log("ClientCommand is not available - forwards CS_InternalCommand and CS_OnBuy[Attempt] have been disabled");
+-				ToggleHook_ClientCommands(false);
+-			}
+-			else if (!UseBotArgs || !BotArgs)
+-			{
+-				MF_Log("UseBotArgs or BotArgs is not available - forward CS_InternalCommand has been disabled");
+-			}
+-		}	
+-	}
+-	else
+-	{
+-		if (HasReGameDll)
+-		{
+-			ReGameHookchains->InternalCommand()->unregisterHook(InternalCommand_RH);
+-			InternalCommand_Enabled = false;
+-		}
+-		else
+-		{
+-			DestroyDetour(ClientCommandDetour);
+-		}
+-	}
+-}
+-
+ void ToggleHook_ClientCommands(bool enable)
+ {
+-	if (HasReGameDll)
++	if (!HasReGameDll || enable == InternalCommand_Enabled)
+ 	{
+-		CtrlDetours_ClientCommand(enable);
+-	}
+-	else
+-	{
+-		ToggleDetour(ClientCommandDetour, enable);
++		return;
+ 	}
+-}
+ 
+-void CtrlDetours_BuyCommands(bool set)
+-{
+-	if (set)
++	if (enable)
+ 	{
+-		if (HasReGameDll)
+-		{
+-			if (!HasRestricteditem_Enabled)
+-			{
+-				ReGameHookchains->CBasePlayer_HasRestrictItem()->registerHook(CBasePlayer_HasRestrictItem_RH);
+-				ReGameHookchains->BuyGunAmmo()->registerHook(BuyGunAmmo_RH);
+-				HasRestricteditem_Enabled = true;
+-			}
+-		}
+-		else
+-		{
+-			void *address = nullptr;
+-
+-			if (MainConfig->GetMemSig("BuyGunAmmo", &address))
+-			{
+-				BuyGunAmmoDetour = DETOUR_CREATE_STATIC_FIXED(BuyGunAmmo, address);
+-			}
+-
+-			if (MainConfig->GetMemSig("GiveNamedItem", &address))
+-			{
+-				GiveNamedItemDetour = DETOUR_CREATE_MEMBER_FIXED(GiveNamedItem, address);
+-			}
+-
+-			if (MainConfig->GetMemSig("AddAccount", &address))
+-			{
+-				AddAccountDetour = DETOUR_CREATE_MEMBER_FIXED(AddAccount, address);
+-			}
+-
+-			if (MainConfig->GetMemSig("CanPlayerBuy", &address))
+-			{
+-				CanPlayerBuyDetour = DETOUR_CREATE_MEMBER_FIXED(CanPlayerBuy, address);
+-			}
+-
+-			if (MainConfig->GetMemSig("CanBuyThis", &address))
+-			{
+-				CanBuyThisDetour = DETOUR_CREATE_STATIC_FIXED(CanBuyThis, address);
+-			}
+-
+-			if (!BuyGunAmmoDetour || !GiveNamedItemDetour || !AddAccountDetour || !CanPlayerBuyDetour || !CanBuyThisDetour)
+-			{
+-				if (!BuyGunAmmoDetour)
+-				{
+-					MF_Log("BuyGunAmmo is not available");
+-				}
+-
+-				if (!GiveNamedItemDetour)
+-				{
+-					MF_Log("GiveNamedItem is not available");
+-				}
+-
+-				if (!AddAccountDetour)
+-				{
+-					MF_Log("AddAccount is not available");
+-				}
+-
+-				if (!CanPlayerBuyDetour)
+-				{
+-					MF_Log("CanPlayerBuy is not available");
+-				}
+-
+-				if (!CanBuyThisDetour)
+-				{
+-					MF_Log("CanBuyThis is not available");
+-				}
+-
+-				MF_Log("Some functions are not available - forwards CS_OnBuy[Attempt] have been disabled");
+-				ToggleHook_BuyCommands(false);
+-			}
+-		}
++		ReGameHookchains->InternalCommand()->registerHook(InternalCommand_RH);
+ 	}
+ 	else
+ 	{
+-		if (HasReGameDll)
+-		{
+-			ReGameHookchains->CBasePlayer_HasRestrictItem()->unregisterHook(CBasePlayer_HasRestrictItem_RH);
+-			ReGameHookchains->BuyGunAmmo()->unregisterHook(BuyGunAmmo_RH);
+-			HasRestricteditem_Enabled = false;
+-		}
+-		else
+-		{
+-			DestroyDetour(BuyGunAmmoDetour);
+-			DestroyDetour(GiveNamedItemDetour);
+-			DestroyDetour(AddAccountDetour);
+-			DestroyDetour(CanPlayerBuyDetour);
+-			DestroyDetour(CanBuyThisDetour);
+-		}
++		ReGameHookchains->InternalCommand()->unregisterHook(InternalCommand_RH);
+ 	}
++
++	InternalCommand_Enabled = enable;
+ }
+ 
+ void ToggleHook_BuyCommands(bool enable)
+ {
+-	if (HasReGameDll)
+-	{
+-		CtrlDetours_BuyCommands(enable);
+-	}
+-	else
++	if (!HasReGameDll || enable == HasRestricteditem_Enabled)
+ 	{
+-		ToggleDetour(BuyGunAmmoDetour, enable);
+-		ToggleDetour(GiveNamedItemDetour, enable);
+-		ToggleDetour(AddAccountDetour, enable);
+-		ToggleDetour(CanPlayerBuyDetour, enable);
+-		ToggleDetour(CanBuyThisDetour, enable);
++		return;
+ 	}
+-}
+-
+ 
+-void CtrlDetours_Natives(bool set)
+-{
+-	if (set)
++	if (enable)
+ 	{
+-		if (HasReGameDll)
+-		{
+-			if (!GiveDefaultItems_Enabled)
+-			{
+-				ReGameHookchains->CBasePlayer_GiveDefaultItems()->registerHook(GiveDefaultItems_RH);
+-				GiveDefaultItems_Enabled = true;
+-			}
+-		}
+-		else
+-		{
+-			void *address = nullptr;
+-
+-			if (MainConfig->GetMemSig("GiveDefaultItems", &address))
+-			{
+-				GiveDefaultItemsDetour = DETOUR_CREATE_MEMBER_FIXED(GiveDefaultItems, address);
+-			}
+-
+-			if (!GiveDefaultItemsDetour)
+-			{
+-				MF_Log("GiveDefaultItems is not available - native cs_set_no_knives has been disabled");
+-			}
+-		}
++		ReGameHookchains->CBasePlayer_HasRestrictItem()->registerHook(CBasePlayer_HasRestrictItem_RH);
++		ReGameHookchains->BuyGunAmmo()->registerHook(BuyGunAmmo_RH);
+ 	}
+ 	else
+ 	{
+-		if (HasReGameDll)
+-		{
+-			ReGameHookchains->CBasePlayer_GiveDefaultItems()->unregisterHook(GiveDefaultItems_RH);
+-			GiveDefaultItems_Enabled = false;
+-		}
+-		else
+-		{
+-			DestroyDetour(GiveDefaultItemsDetour);
+-		}
++		ReGameHookchains->CBasePlayer_HasRestrictItem()->unregisterHook(CBasePlayer_HasRestrictItem_RH);
++		ReGameHookchains->BuyGunAmmo()->unregisterHook(BuyGunAmmo_RH);
+ 	}
++
++	HasRestricteditem_Enabled = enable;
+ }
+ 
+ void ToggleHook_GiveDefaultItems(bool enable)
+ {
+-	if (HasReGameDll)
++	if (!HasReGameDll || enable == GiveDefaultItems_Enabled)
+ 	{
+-		CtrlDetours_Natives(enable);
+-	}
+-	else
+-	{
+-		ToggleDetour(GiveDefaultItemsDetour, enable);
++		return;
+ 	}
+-}
+-
+ 
+-void InitFuncsAddresses()
+-{
+-	if (HasReGameDll)
++	if (enable)
+ 	{
+-		RemoveEntityHashValue      = ReGameFuncs->RemoveEntityHashValue;
+-		CS_CreateNamedEntity       = ReGameFuncs->CREATE_NAMED_ENTITY2;
+-		CS_UTIL_FindEntityByString = ReGameFuncs->UTIL_FindEntityByString;
+-		AddEntityHashValue         = ReGameFuncs->AddEntityHashValue;
++		ReGameHookchains->CBasePlayer_GiveDefaultItems()->registerHook(GiveDefaultItems_RH);
+ 	}
+ 	else
+ 	{
+-		void *address = nullptr;
+-
+-		if (MainConfig->GetMemSig("CreateNamedEntity", &address)) // cs_create_entity()
+-		{
+-			CS_CreateNamedEntity = reinterpret_cast<CreateNamedEntityFunc>(address);
+-		}
+-
+-		if (MainConfig->GetMemSig("FindEntityByString", &address)) // cs_find_ent_by_class()
+-		{
+-			CS_UTIL_FindEntityByString = reinterpret_cast<UTIL_FindEntityByStringFunc>(address);
+-		}
+-
+-		if (MainConfig->GetMemSig("GetWeaponInfo", &address)) // cs_get_weapon_info()
+-		{
+-			GetWeaponInfo = reinterpret_cast<GetWeaponInfoFunc>(address);
+-		}
+-
+-		if (MainConfig->GetMemSig("AddEntityHashValue", &address)) // cs_set_ent_class()
+-		{
+-			AddEntityHashValue = reinterpret_cast<AddEntityHashValueFunc>(address);
+-		}
+-
+-		if (MainConfig->GetMemSig("RemoveEntityHashValue", &address)) // cs_set_ent_class()
+-		{
+-			RemoveEntityHashValue = reinterpret_cast<RemoveEntityHashValueFunc>(address);
+-		}
++		ReGameHookchains->CBasePlayer_GiveDefaultItems()->unregisterHook(GiveDefaultItems_RH);
+ 	}
+ 
+-	if (!CS_CreateNamedEntity)
+-	{
+-		MF_Log("CREATE_NAMED_ENITTY is not available - native cs_create_entity() has been disabled");
+-	}
+-
+-	if (!CS_UTIL_FindEntityByString)
+-	{
+-		MF_Log("UTIL_FindEntByString is not available - native cs_find_ent_by_class() has been disabled");
+-	}
+-
+-	if (!AddEntityHashValue || !RemoveEntityHashValue)
+-	{
+-		MF_Log("AddEntityHashValue or RemoveEntityHashValue is not available - native cs_set_ent_class() has been disabled");
+-	}
+-
+-	if (!HasReGameDll && !GetWeaponInfo)
+-	{
+-		MF_Log("GetWeaponInfo is not available - native cs_get_weapon_info() and forward CS_OnBuy have been disabled");
+-		CtrlDetours_BuyCommands(false);
+-	}
++	GiveDefaultItems_Enabled = enable;
+ }
+ 
+-void InitClassMembers()
+-{
+-	// CBasePlayer members.
+-	CommonConfig->GetOffsetByClass("CBasePlayer", "m_iTeam"          , &TeamDesc   );
+-	CommonConfig->GetOffsetByClass("CBasePlayer", "m_iMenu"          , &MenuDesc   );
+-	CommonConfig->GetOffsetByClass("CBasePlayer", "m_bHasNightVision", &NvgsDesc   );
+-	CommonConfig->GetOffsetByClass("CBasePlayer", "m_bHasDefuser"    , &DefuserDesc);
+-	CommonConfig->GetOffsetByClass("CBasePlayer", "m_signals"        , &SignalsDesc);
+-	CommonConfig->GetOffsetByClass("CBasePlayer", "m_iAccount"       , &MoneyDesc  );
+-
+-	// GameRules members.
+-	CommonConfig->GetOffsetByClass("CHalfLifeMultiplay", "m_bMapHasBombTarget", &BombTargetDesc);
+-
+-	if (!TeamDesc.fieldOffset    ||
+-		!MenuDesc.fieldOffset    ||
+-		!NvgsDesc.fieldOffset    ||
+-		!DefuserDesc.fieldOffset ||
+-		!SignalsDesc.fieldOffset ||
+-		!MoneyDesc.fieldOffset   ||
+-		!BombTargetDesc.fieldOffset)
+-	{
+-		MF_Log("Invalid or missing entity gamedata files - forwards CS_OnBuy[Attempt] have been disabled");
+-		ToggleHook_BuyCommands(false);
+-	}
+-}
+-
+-CGameRules* InstallGameRules(IReGameHook_InstallGameRules *chain)
+-{
+-	GameRulesRH = chain->callNext();
+-	return static_cast<CGameRules*>(GameRulesRH);
+-}
+-
+-void InitGlobalVars()
++void InitFuncsAddresses()
+ {
+-	void *address = nullptr;
+-
+-	if (!HasReHlds)
+-	{
+-#if defined(KE_WINDOWS)
+-		TypeDescription typeDesc;
+-
+-		if (CommonConfig->GetOffset("svs", &typeDesc))
+-		{
+-			uintptr_t base = *reinterpret_cast<uintptr_t*>(reinterpret_cast<byte*>(g_engfuncs.pfnGetCurrentPlayer) + typeDesc.fieldOffset);
+-			ServerStatic = reinterpret_cast<decltype(ServerStatic)>(base - 4);
+-		}
+-
+-		if (CommonConfig->GetAddress("sv", &address))
+-		{
+-			Server = *reinterpret_cast<decltype(Server)*>(address);
+-		}
+-#else
+-		if (CommonConfig->GetMemSig("svs", &address))
+-		{
+-			ServerStatic = reinterpret_cast<decltype(ServerStatic)>(address);
+-		}
+-
+-		if (CommonConfig->GetMemSig("sv", &address))
+-		{
+-			Server = reinterpret_cast<decltype(Server)>(address);
+-		}
+-#endif
+-	}
+-
+-	if (HasReGameDll)
+-	{
+-		ReGameHookchains->InstallGameRules()->registerHook(InstallGameRules);
+-	}
+-	else
+-	{
+-#if defined(KE_WINDOWS)
+-		if (CommonConfig->GetAddress("g_pGameRules", &address))
+-		{
+-			GameRules = *reinterpret_cast<decltype(GameRules)*>(address);
+-		}
+-#else
+-		if (CommonConfig->GetMemSig("g_pGameRules", &address))
+-		{
+-			GameRules = reinterpret_cast<decltype(GameRules)>(address);
+-		}
+-#endif
+-	}
+-
+-	if (!HasReHlds)
+-	{
+-		if (!ServerStatic)
+-		{
+-			MF_Log("svs global variable is not available");
+-		}
+-
+-		if (!Server)
+-		{
+-			MF_Log("sv global variable is not available");
+-		}
+-	}
+-	
+-	if (!HasReGameDll)
+-	{
+-		if (!GameRules)
+-		{
+-			MF_Log("g_pGameRules is not available - Forward CS_OnBuy has been disabled");
+-			CtrlDetours_BuyCommands(false);
+-		}
+-	}
++	RemoveEntityHashValue      = ReGameFuncs->RemoveEntityHashValue;
++	CS_CreateNamedEntity       = ReGameFuncs->CREATE_NAMED_ENTITY2;
++	CS_UTIL_FindEntityByString = ReGameFuncs->UTIL_FindEntityByString;
++	AddEntityHashValue         = ReGameFuncs->AddEntityHashValue;
+ }
+diff --git a/modules/cstrike/cstrike/CstrikeHacks.h b/modules/cstrike/cstrike/CstrikeHacks.h
+index 250b288..33add65 100644
+--- a/modules/cstrike/cstrike/CstrikeHacks.h
++++ b/modules/cstrike/cstrike/CstrikeHacks.h
+@@ -16,21 +16,14 @@
+ 
+ #include <amxxmodule.h>
+ #include <IGameConfigs.h>
+-#include <CDetour/detours.h>
+ #include <engine_strucs.h>
+ #include "CstrikeDatas.h"
+ #include <resdk/cstrike/regamedll_api.h>
+ 
+ void InitializeHacks();
+ void InitFuncsAddresses();
+-void InitClassMembers();
+-void InitGlobalVars();
+ void ShutdownHacks();
+ 
+-void CtrlDetours_ClientCommand(bool set);
+-void CtrlDetours_BuyCommands(bool set);
+-void CtrlDetours_Natives(bool set);
+-
+ void ToggleHook_ClientCommands(bool enable);
+ void ToggleHook_BuyCommands(bool enable);
+ void ToggleHook_GiveDefaultItems(bool enable);
+@@ -38,7 +31,6 @@ void ToggleHook_GiveDefaultItems(bool enable);
+ extern AMX_NATIVE_INFO CstrikeNatives[];
+ 
+ extern IGameConfig *MainConfig;
+-extern IGameConfig *CommonConfig;
+ 
+ extern int ForwardInternalCommand;
+ extern int ForwardOnBuy;
+@@ -48,14 +40,6 @@ extern bool HasInternalCommandForward;
+ extern bool HasOnBuyAttemptForward;
+ extern bool HasOnBuyForward;
+ 
+-extern CDetour *ClientCommandDetour;
+-extern CDetour *GiveNamedItemDetour;
+-extern CDetour *AddAccountDetour;
+-extern CDetour *CanPlayerBuyDetour;
+-extern CDetour *CanBuyThisDetour;
+-extern CDetour *GiveDefaultItemsDetour;
+-extern CDetour *BuyGunAmmoDetour;
+-
+ enum class HashType
+ {
+ 	Classname
+@@ -63,30 +47,18 @@ enum class HashType
+ 
+ typedef edict_t* (*CreateNamedEntityFunc)(string_t iszClassname);
+ typedef class CBaseEntity* (*UTIL_FindEntityByStringFunc)(class CBaseEntity *pStartEntity, const char *szKeyword, const char *szValue);
+-typedef WeaponInfoStruct* (*GetWeaponInfoFunc)(int id);
+ typedef void (*AddEntityHashValueFunc)(entvars_s *pev, const char *value, hash_types_e fieldType);
+ typedef void (*RemoveEntityHashValueFunc)(entvars_t *pev, const char *value, hash_types_e fieldType);
+ 
+ extern CreateNamedEntityFunc       CS_CreateNamedEntity;
+ extern UTIL_FindEntityByStringFunc CS_UTIL_FindEntityByString;
+-extern GetWeaponInfoFunc           GetWeaponInfo;
+ extern AddEntityHashValueFunc      AddEntityHashValue;
+ extern RemoveEntityHashValueFunc   RemoveEntityHashValue;
+ 
+-extern CDetour *GiveDefaultItemsDetour;
+ extern enginefuncs_t *g_pengfuncsTable;
+ extern DLL_FUNCTIONS *g_pFunctionTable;
+ extern bool NoKnivesMode;
+ 
+-extern server_static_t *ServerStatic;
+-extern server_t *Server;
+-extern void **GameRules;
+-extern void *GameRulesRH;
+-
+-extern int *UseBotArgs;
+-extern const char **BotArgs;
+-
+-extern bool HasReHlds;
+ extern bool HasReGameDll;
+ 
+ #endif // CSTRIKE_HACKS_H
+diff --git a/modules/cstrike/cstrike/CstrikeItemsInfos.cpp b/modules/cstrike/cstrike/CstrikeItemsInfos.cpp
+index bf20b93..3e62933 100644
+--- a/modules/cstrike/cstrike/CstrikeItemsInfos.cpp
++++ b/modules/cstrike/cstrike/CstrikeItemsInfos.cpp
+@@ -273,10 +273,7 @@ int CsItemInfo::GetItemPrice(int itemId)
+ 		return m_EquipmentsPrice[static_cast<size_t>(id)];
+ 	}
+ 
+-	if (HasReGameDll)
+-	{
+-		return ReGameApi->GetWeaponInfo(itemId == CSI_SHIELD ? CSI_SHIELDGUN : itemId)->cost;
+-	}
++	auto info = HasReGameDll ? ReGameApi->GetWeaponInfo(itemId == CSI_SHIELD ? CSI_SHIELDGUN : itemId) : nullptr;
+ 
+-	return GetWeaponInfo(itemId == CSI_SHIELD ? CSI_SHIELDGUN : itemId)->cost;
++	return info ? info->cost : 0;
+ }
+diff --git a/modules/cstrike/cstrike/CstrikeItemsInfos.h b/modules/cstrike/cstrike/CstrikeItemsInfos.h
+index 49223e8..38baabf 100644
+--- a/modules/cstrike/cstrike/CstrikeItemsInfos.h
++++ b/modules/cstrike/cstrike/CstrikeItemsInfos.h
+@@ -18,6 +18,10 @@
+ #include "CstrikeDatas.h"
+ #include <ITextParsers.h>
+ #include <amtl/am-string.h>
++
++#ifndef MAX_WEAPONS
++#define MAX_WEAPONS 32
++#endif
+ #include <sm_stringhashmap.h>
+ 
+ struct ItemInfos
+diff --git a/modules/cstrike/cstrike/CstrikeMain.cpp b/modules/cstrike/cstrike/CstrikeMain.cpp
+index e6d2821..7c7ac5d 100644
+--- a/modules/cstrike/cstrike/CstrikeMain.cpp
++++ b/modules/cstrike/cstrike/CstrikeMain.cpp
+@@ -17,16 +17,12 @@
+ #include "CstrikeItemsInfos.h"
+ #include "CstrikeUserMessages.h"
+ #include <IGameConfigs.h>
+-#include <resdk/mod_rehlds_api.h>
+ 
+ IGameConfig *MainConfig;
+-IGameConfig *CommonConfig;
+ IGameConfigManager *ConfigManager;
+ 
+ HLTypeConversion TypeConversion;
+ 
+-extern StringHashMap<int> ModelsList;
+-
+ int AmxxCheckGame(const char *game)
+ {
+ 	if (strcasecmp(game, "cstrike") == 0 ||
+@@ -46,18 +42,10 @@ void OnAmxxAttach()
+ 	char error[256] = "";
+ 	ConfigManager->AddUserConfigHook("ItemInfos", &ItemsManager);
+ 
++	// Item prices and buy aliases only; entity offsets do not come from gamedata.
+ 	if (!ConfigManager->LoadGameConfigFile("modules.games", &MainConfig, error, sizeof(error)) && *error)
+ 	{
+ 		MF_Log("Could not read module.games gamedata: %s", error);
+-		return;
+-	}
+-
+-	*error = '\0';
+-
+-	if (!ConfigManager->LoadGameConfigFile("common.games", &CommonConfig, error, sizeof(error)) && *error)
+-	{
+-		MF_Log("Could not read common.games gamedata: %s", error);
+-		return;
+ 	}
+ 
+ 	InitializeHacks();
+@@ -77,33 +65,14 @@ void OnServerActivate(edict_t *pEdictList, int edictCount, int clientMax)
+ 	// Used to catch WeaponList message at map change.
+ 	EnableMessageHooks();
+ 
+-	if (!HasReGameDll && !ClientCommandDetour) // All CS_* forwards requires ClientCommand. Unlikely to fail. 
+-	{
+-		ToggleHook_ClientCommands(false);
+-		ToggleHook_BuyCommands(false);
+-
+-		RETURN_META(MRES_IGNORED);
+-	}
+-
+-	auto haveBotHooks = true;
+-	auto haveBuyHooks = true;
+-
+-	if (!HasReGameDll)
+-	{
+-		haveBotHooks = UseBotArgs && BotArgs;
+-		haveBuyHooks = BuyGunAmmoDetour && GiveNamedItemDetour && AddAccountDetour && CanPlayerBuyDetour && CanBuyThisDetour;
+-	}
+-
+-	HasInternalCommandForward = haveBotHooks && UTIL_CheckForPublic("CS_InternalCommand");
+-	HasOnBuyAttemptForward    = haveBuyHooks && UTIL_CheckForPublic("CS_OnBuyAttempt");
+-	HasOnBuyForward           = haveBuyHooks && UTIL_CheckForPublic("CS_OnBuy");
++	HasInternalCommandForward = UTIL_CheckForPublic("CS_InternalCommand");
++	HasOnBuyAttemptForward    = UTIL_CheckForPublic("CS_OnBuyAttempt");
++	HasOnBuyForward           = UTIL_CheckForPublic("CS_OnBuy");
+ 
+ 	ToggleHook_ClientCommands(HasInternalCommandForward || HasOnBuyAttemptForward || HasOnBuyForward);
+ 	ToggleHook_BuyCommands(HasOnBuyForward);
+ 	ToggleHook_GiveDefaultItems(false);
+ 
+-	ModelsList.clear();
+-
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+@@ -116,13 +85,6 @@ void OnServerActivate_Post(edict_t *pEdictList, int edictCount, int clientMax)
+ 
+ void OnServerDeactivate()
+ {
+-	if (!HasReGameDll && !ClientCommandDetour)
+-	{
+-		RETURN_META(MRES_IGNORED);
+-	}
+-
+-	GameRulesRH = nullptr;
+-
+ 	ToggleHook_ClientCommands(false);
+ 	ToggleHook_BuyCommands(false);
+ 
+@@ -145,7 +107,6 @@ void OnAmxxDetach()
+ 	ConfigManager->RemoveUserConfigHook("ItemInfos", &ItemsManager);
+ 
+ 	ConfigManager->CloseGameConfigFile(MainConfig);
+-	ConfigManager->CloseGameConfigFile(CommonConfig);
+ 
+ 	ShutdownHacks();
+ }
+diff --git a/modules/cstrike/cstrike/CstrikeNatives.cpp b/modules/cstrike/cstrike/CstrikeNatives.cpp
+index 4931993..6097574 100644
+--- a/modules/cstrike/cstrike/CstrikeNatives.cpp
++++ b/modules/cstrike/cstrike/CstrikeNatives.cpp
+@@ -17,12 +17,10 @@
+ #include "CstrikeHacks.h"
+ #include "CstrikeUserMessages.h"
+ #include "CstrikeItemsInfos.h"
+-#include <CDetour/detours.h>
+ #include <amtl/am-string.h>
+ #include <resdk/mod_regamedll_api.h>
+ 
+ bool NoKnivesMode = false;
+-StringHashMap<int> ModelsList;
+ 
+ // native cs_set_user_money(index, money, flash = 1);
+ static cell AMX_NATIVE_CALL cs_set_user_money(AMX *amx, cell *params)
+@@ -278,7 +276,7 @@ static cell AMX_NATIVE_CALL cs_set_weapon_silenced(AMX *amx, cell *params)
+ 					}
+ 				}
+ 
+-				set_pdata<const char*>(pPlayer, m_szAnimExtention, STRING(MAKE_STRING(animExt)));
++				ke::SafeStrcpy(get_pdata_direct<char*>(pPlayer, m_szAnimExtention), 32, animExt);
+ 
+ 				set_pdata<float>(pWeapon, m_flTimeWeaponIdle, time);
+ 				set_pdata<float>(pWeapon, m_flNextSecondaryAttack, time);
+@@ -856,38 +854,15 @@ static cell AMX_NATIVE_CALL cs_set_user_model(AMX *amx, cell *params)
+ 
+ 	if (*params / sizeof(cell) >= 3 && params[3] != 0)
+ 	{
+-		if (!HasReHlds && !Server)
+-		{
+-			MF_Log("cs_set_user_model is disabled with update_index parameter set");
+-			return 0;
+-		}
+-
+-		if (!ModelsList.elements())
+-		{
+-			auto numResources = HasReHlds ? RehldsData->GetResourcesNum() : Server->num_resources;
+-
+-			if (numResources)
+-			{
+-				for (auto i = 0; i < numResources; ++i) // Saves all the precached models into a list.
+-				{
+-					auto resource = HasReHlds ? RehldsData->GetResource(i) : &Server->resourcelist[i];
+-
+-					if (resource->type == t_model)
+-					{
+-						ModelsList.insert(resource->szFileName, resource->nIndex);
+-					}
+-				}
+-			}
+-		}
+-
+ 		GET_OFFSET("CBasePlayer", m_modelIndexPlayer);
+ 
+ 		char modelpath[PLATFORM_MAX_PATH];
+ 		ke::SafeSprintf(modelpath, sizeof(modelpath), "models/player/%s/%s.mdl", newModel, newModel);
+ 
+-		auto modelIndex = 0;
++		// Xash's pfnModelIndex only looks up: 0 means the model was not precached.
++		auto modelIndex = MODEL_INDEX(modelpath);
+ 
+-		if (ModelsList.retrieve(modelpath, &modelIndex))
++		if (modelIndex > 0)
+ 		{
+ 			if (pPlayer->v.modelindex != modelIndex)
+ 			{
+@@ -938,10 +913,10 @@ static cell AMX_NATIVE_CALL cs_get_hostage_follow(AMX *amx, cell *params)
+ 	{
+ 		GET_OFFSET("CHostageImprov", m_behavior);
+ 		GET_OFFSET("CHostageImprov", m_followState);
+-		GET_OFFSET("SimpleStateMachine", m_state); // +4 for virtual table pointer of IImprovEvent.
++		GET_OFFSET("SimpleStateMachine", m_state);
+ 		GET_OFFSET("HostageFollowState", m_leader);
+ 
+-		if (get_pdata<void*>(pImprov, m_behavior + 4 + m_state) == reinterpret_cast<int8*>(pImprov) + m_followState)
++		if (get_pdata<void*>(pImprov, m_behavior + m_state) == reinterpret_cast<int8*>(pImprov) + m_followState)
+ 		{
+ 			pEntity = get_pdata<EHANDLE>(pImprov, m_followState + m_leader).Get();
+ 		}
+@@ -981,20 +956,20 @@ static cell AMX_NATIVE_CALL cs_set_hostage_follow(AMX *amx, cell *params)
+ 		GET_OFFSET("CHostageImprov", m_followState);
+ 		GET_OFFSET("CHostageImprov", m_idleState);
+ 		GET_OFFSET("HostageFollowState", m_leader);
+-		GET_OFFSET("SimpleStateMachine", m_state);      // +4 for virtual table pointer of IImprovEvent.
+-		GET_OFFSET("SimpleStateMachine", m_stateTimer); //
++		GET_OFFSET("SimpleStateMachine", m_state);     
++		GET_OFFSET("SimpleStateMachine", m_stateTimer);
+ 
+ 		if (target)
+ 		{
+-			set_pdata<void*>(pImprov, m_behavior + 4 + m_state, reinterpret_cast<int8*>(pImprov) + m_followState);
+-			set_pdata<float>(pImprov, m_behavior + 4 + m_stateTimer, gpGlobals->time);
++			set_pdata<void*>(pImprov, m_behavior + m_state, reinterpret_cast<int8*>(pImprov) + m_followState);
++			set_pdata<float>(pImprov, m_behavior + m_stateTimer, gpGlobals->time);
+ 
+ 			get_pdata<EHANDLE>(pImprov, m_followState + m_leader).Set(TypeConversion.id_to_edict(target));
+ 		}
+ 		else
+ 		{
+-			set_pdata<void*>(pImprov, m_behavior + 4 + m_state, reinterpret_cast<int8*>(pImprov) + m_idleState);
+-			set_pdata<float>(pImprov, m_behavior + 4 + m_stateTimer, gpGlobals->time);
++			set_pdata<void*>(pImprov, m_behavior + m_state, reinterpret_cast<int8*>(pImprov) + m_idleState);
++			set_pdata<float>(pImprov, m_behavior + m_stateTimer, gpGlobals->time);
+ 
+ 			get_pdata<EHANDLE>(pImprov, m_followState + m_leader).Set(nullptr);
+ 		}
+@@ -1063,7 +1038,7 @@ static cell AMX_NATIVE_CALL cs_get_no_knives(AMX *amx, cell *params)
+ // native cs_set_no_knives(noknives = 0);
+ static cell AMX_NATIVE_CALL cs_set_no_knives(AMX *amx, cell *params)
+ {
+-	if (!HasReGameDll && !GiveDefaultItemsDetour)
++	if (!HasReGameDll)
+ 	{
+ 		MF_LogError(amx, AMX_ERR_NATIVE, "Native cs_set_no_knives() is disabled. Check your amxx logs.");
+ 		return 0;
+@@ -1530,9 +1505,9 @@ static cell AMX_NATIVE_CALL cs_get_hostage_lastuse(AMX *amx, cell *params)
+ 	if (pImprov) // Specific to CZ
+ 	{
+ 		GET_OFFSET("CHostageImprov", m_behavior);
+-		GET_OFFSET("SimpleStateMachine", m_stateTimer); // +4 for virtual table pointer of IImprovEvent.
++		GET_OFFSET("SimpleStateMachine", m_stateTimer);
+ 
+-		return amx_ftoc(get_pdata<float>(pImprov, m_behavior + 4 + m_stateTimer + 0)); // m_timestamp
++		return amx_ftoc(get_pdata<float>(pImprov, m_behavior + m_stateTimer)); // m_timestamp
+ 	}
+ 
+ 	return amx_ftoc(get_pdata<float>(pHostage, m_flPathAcquired));
+@@ -1556,9 +1531,9 @@ static cell AMX_NATIVE_CALL cs_set_hostage_lastuse(AMX *amx, cell *params)
+ 	if (pImprov) // Specific to CZ
+ 	{
+ 		GET_OFFSET("CHostageImprov", m_behavior);
+-		GET_OFFSET("SimpleStateMachine", m_stateTimer); // +4 for virtual table pointer of IImprovEvent.
++		GET_OFFSET("SimpleStateMachine", m_stateTimer);
+ 
+-		return amx_ftoc(get_pdata<float>(pImprov, m_behavior + 4 + m_stateTimer + 0)); // m_timestamp
++		return amx_ftoc(get_pdata<float>(pImprov, m_behavior + m_stateTimer)); // m_timestamp
+ 
+ 	}
+ 	set_pdata<float>(pHostage, m_flPathAcquired, amx_ctof(params[2]));
+@@ -1894,7 +1869,7 @@ static cell AMX_NATIVE_CALL cs_get_translated_item_alias(AMX* amx, cell* params)
+ // native cs_get_weapon_info(weapon_id, CsWeaponInfo:type);
+ static cell AMX_NATIVE_CALL cs_get_weapon_info(AMX* amx, cell* params)
+ {
+-	if (!HasReGameDll && !GetWeaponInfo)
++	if (!HasReGameDll)
+ 	{
+ 		MF_LogError(amx, AMX_ERR_NATIVE, "Native cs_get_weapon_info() is disabled. Check your amxx logs.");
+ 		return 0;
+@@ -1905,7 +1880,7 @@ static cell AMX_NATIVE_CALL cs_get_weapon_info(AMX* amx, cell* params)
+ 
+ 	WeaponInfoStruct *info; 
+ 
+-	if (weapon_id <= CSW_NONE || weapon_id > CSW_LAST_WEAPON || !(info = HasReGameDll ? ReGameApi->GetWeaponInfo(weapon_id) : GetWeaponInfo(weapon_id)))
++	if (weapon_id <= CSW_NONE || weapon_id > CSW_LAST_WEAPON || !(info = ReGameApi->GetWeaponInfo(weapon_id)))
+ 	{
+ 		MF_LogError(amx, AMX_ERR_NATIVE, "Invalid weapon id: %d", weapon_id);
+ 		return 0;
+diff --git a/modules/cstrike/cstrike/CstrikePlayer.cpp b/modules/cstrike/cstrike/CstrikePlayer.cpp
+index 2cd0ba5..6c1fcc2 100644
+--- a/modules/cstrike/cstrike/CstrikePlayer.cpp
++++ b/modules/cstrike/cstrike/CstrikePlayer.cpp
+@@ -14,7 +14,6 @@
+ #include "CstrikePlayer.h"
+ 
+ CPlayer Players[33];
+-ke::Vector<int> ModelsUpdateQueue;
+ 
+ void ClientDisconnect(edict_t *pEntity)
+ {
+@@ -48,25 +47,18 @@ void SetClientKeyValue(int clientIndex, char *infobuffer, const char *key, const
+ 
+ void StartFrame()
+ {
+-	if (ModelsUpdateQueue.empty())
+-	{
+-		g_pFunctionTable->pfnStartFrame = nullptr;
++	g_pFunctionTable->pfnStartFrame = nullptr;
+ 
+-		for (int i = 1; i <= gpGlobals->maxClients; ++i)
++	for (int i = 1; i <= gpGlobals->maxClients; ++i)
++	{
++		if (Players[i].HasModel())
+ 		{
+-			if (Players[i].HasModel())
+-			{
+-				RETURN_META(MRES_IGNORED);
+-			}
++			RETURN_META(MRES_IGNORED);
+ 		}
+-
+-		g_pFunctionTable->pfnClientUserInfoChanged = nullptr;
+-		g_pengfuncsTable->pfnSetClientKeyValue = nullptr;
+-
+-		RETURN_META(MRES_IGNORED);
+ 	}
+ 
+-	ServerStatic->clients[ModelsUpdateQueue.popCopy()].sendinfo = true;
++	g_pFunctionTable->pfnClientUserInfoChanged = nullptr;
++	g_pengfuncsTable->pfnSetClientKeyValue = nullptr;
+ 
+ 	RETURN_META(MRES_IGNORED);
+ }
+diff --git a/modules/cstrike/cstrike/CstrikePlayer.h b/modules/cstrike/cstrike/CstrikePlayer.h
+index b4ef198..89f96db 100644
+--- a/modules/cstrike/cstrike/CstrikePlayer.h
++++ b/modules/cstrike/cstrike/CstrikePlayer.h
+@@ -17,10 +17,6 @@
+ #include <amxxmodule.h>
+ #include "CstrikeUtils.h"
+ #include "CstrikeHacks.h"
+-#include <amtl/am-vector.h>
+-#include <resdk/mod_rehlds_api.h>
+-
+-extern ke::Vector<int> ModelsUpdateQueue;
+ 
+ void StartFrame();
+ void ClientUserInfoChanged(edict_t *pEntity, char *infobuffer);
+@@ -71,7 +67,7 @@ class CPlayer
+ 			{
+ 				MDLL_ClientUserInfoChanged(pPlayer, GETINFOKEYBUFFER(pPlayer));
+ 
+-				PostponeModelUpdate(TypeConversion.edict_to_id(pPlayer) - 1);
++				PostponeModelUpdate();
+ 			}
+ 		}
+ 
+@@ -90,7 +86,7 @@ class CPlayer
+ 
+ 				SETCLIENTKEYVALUE(index, infobuffer, "model", m_Model);
+ 
+-				PostponeModelUpdate(index - 1);
++				PostponeModelUpdate();
+ 			}
+ 		}
+ 
+@@ -111,7 +107,9 @@ class CPlayer
+ 
+ 	private:
+ 
+-		void PostponeModelUpdate(int index)
++		// Xash marks the userinfo for resend by itself, so upstream's HLDS
++		// queue (which pokes the engine's client array) is not needed.
++		void PostponeModelUpdate()
+ 		{
+ 			if (!g_pFunctionTable->pfnStartFrame)
+ 			{
+@@ -119,21 +117,6 @@ class CPlayer
+ 				g_pFunctionTable->pfnClientUserInfoChanged = ClientUserInfoChanged;
+ 				g_pengfuncsTable->pfnSetClientKeyValue = SetClientKeyValue;
+ 			}
+-
+-			if (HasReHlds)
+-			{
+-				return;
+-			}
+-
+-			if (!ServerStatic)
+-			{
+-				MF_Log("Postponing of model update disabled, check your gamedata files");
+-				return;
+-			}
+-
+-			ServerStatic->clients[index].sendinfo = false;
+-
+-			ModelsUpdateQueue.append(index);
+ 		}
+ 
+ 	private:
+diff --git a/modules/cstrike/cstrike/CstrikeUtils.h b/modules/cstrike/cstrike/CstrikeUtils.h
+index d0a7a2e..e67d6c6 100644
+--- a/modules/cstrike/cstrike/CstrikeUtils.h
++++ b/modules/cstrike/cstrike/CstrikeUtils.h
+@@ -15,6 +15,7 @@
+ #define CSTRIKE_UTILS_H
+ 
+ #include <HLTypeConversion.h>
++#include "cs16_offsets.h"
+ 
+ extern HLTypeConversion TypeConversion;
+ 
+@@ -94,29 +95,20 @@ void UTIL_StringToLower(const char *str, char *buffer, size_t maxlength);
+ 		return 0;                                                                                                          \
+ 	}
+ 
++// Offsets of the bundled ReGameDLL for this ABI (see cs16_offsets.cpp).
+ #define GET_OFFSET(classname, member)												\
+-	static int member = -1;															\
+-	if (member == -1)																\
+-	{                                                                               \
+-		TypeDescription type;                                                       \
+-		if (!CommonConfig->GetOffsetByClass(classname, #member, &type) || type.fieldOffset < 0)\
+-		{																			\
+-			MF_LogError(amx, AMX_ERR_NATIVE, "Invalid %s offset. Native %s is disabled", #member, __FUNCTION__);\
+-			return 0;																\
+-		}																			\
+-		member = type.fieldOffset;                                                  \
++	static const int member = cs16_offset(classname, #member);						\
++	if (member < 0)																	\
++	{																				\
++		MF_LogError(amx, AMX_ERR_NATIVE, "Invalid %s offset. Native %s is disabled", #member, __FUNCTION__);\
++		return 0;																	\
+ 	}
+ 
+ #define GET_OFFSET_NO_ERROR(classname, member)										\
+-	static int member = -1;															\
+-	if (member == -1)																\
+-	{                                                                               \
+-		TypeDescription type;                                                       \
+-		if (!CommonConfig->GetOffsetByClass(classname, #member, &type) || type.fieldOffset < 0)\
+-		{																			\
+-			return;																    \
+-		}																			\
+-		member = type.fieldOffset;                                                  \
++	static const int member = cs16_offset(classname, #member);						\
++	if (member < 0)																	\
++	{																				\
++		return;																		\
+ 	}
+ 
+ 
 diff --git a/modules/engine/amxxapi.cpp b/modules/engine/amxxapi.cpp
 index b92e710..1ee69df 100644
 --- a/modules/engine/amxxapi.cpp
@@ -387,6 +1734,33 @@ index 2df866a..6904427 100644
  
  	if (FNullEnt(pEntity))
  	{
+diff --git a/public/resdk/cstrike/regamedll_api.h b/public/resdk/cstrike/regamedll_api.h
+index e92845b..92c7d95 100644
+--- a/public/resdk/cstrike/regamedll_api.h
++++ b/public/resdk/cstrike/regamedll_api.h
+@@ -29,6 +29,10 @@
+ #pragma once
+ 
+ #include <engine_strucs.h>
++// The Metamod SDK does not forward declare these as upstream's HLSDK does.
++class CBaseEntity;
++class CBasePlayer;
++class CBasePlayerItem;
+ #include "regamedll_const.h"
+ #include "API/CSInterfaces.h"
+ #include "../common/hookchains.h"
+diff --git a/public/resdk/cstrike/regamedll_const.h b/public/resdk/cstrike/regamedll_const.h
+index 0a6bd78..a4bf59b 100644
+--- a/public/resdk/cstrike/regamedll_const.h
++++ b/public/resdk/cstrike/regamedll_const.h
+@@ -737,4 +737,4 @@ struct WeaponSlotInfo
+ 	const char *weaponName;
+ };
+ 
+-enum hash_types_e { CLASSNAME };
+\ No newline at end of file
++#include <extdef.h> // hash_types_e comes from the Metamod SDK
+\ No newline at end of file
 diff --git a/public/sdk/amxxmodule.cpp b/public/sdk/amxxmodule.cpp
 index 1be7b24..8d5332f 100644
 --- a/public/sdk/amxxmodule.cpp

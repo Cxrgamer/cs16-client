@@ -16,7 +16,7 @@ file(REMOVE_RECURSE "${port}")
 file(MAKE_DIRECTORY "${port}")
 file(COPY "${upstream}/amxmodx" "${upstream}/public" "${upstream}/third_party" DESTINATION "${port}" PATTERN ".git" EXCLUDE)
 file(COPY "${upstream}/modules/fun" "${upstream}/modules/nvault"
-    "${upstream}/modules/engine" DESTINATION "${port}/modules")
+    "${upstream}/modules/engine" "${upstream}/modules/cstrike" DESTINATION "${port}/modules")
 execute_process(COMMAND "${GIT_EXECUTABLE}" init -q WORKING_DIRECTORY "${port}" RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "Cannot stage AMXX")
@@ -76,3 +76,23 @@ add_amxx_module(nvault "${port}/modules/nvault/amxxapi.cpp" "${port}/modules/nva
 # Upstream also builds CDetour (x86 code patching); this port hooks LightStyle through Metamod.
 add_amxx_module(engine "${port}/modules/engine/amxxapi.cpp" "${port}/modules/engine/engine.cpp"
     "${port}/modules/engine/entity.cpp" "${port}/modules/engine/forwards.cpp" "${port}/modules/engine/globals.cpp")
+
+# Field offsets are taken from the game classes of this very build: the object
+# file borrows ReGameDLL's include paths, definitions and flags.
+add_library(cs16_offsets OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/cstrike/cs16_offsets.cpp")
+foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_FLAGS)
+    get_target_property(value regamedll ${property})
+    set_property(TARGET cs16_offsets PROPERTY ${property} "${value}")
+endforeach()
+target_include_directories(cs16_offsets PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/cstrike")
+set_target_properties(cs16_offsets PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED YES
+    POSITION_INDEPENDENT_CODE ON)
+add_dependencies(cs16_offsets appversion)
+
+# Upstream also builds CDetour and MemoryUtils for non-ReGameDLL servers.
+set(cs "${port}/modules/cstrike/cstrike")
+add_amxx_module(cstrike "${cs}/CstrikeMain.cpp" "${cs}/CstrikePlayer.cpp" "${cs}/CstrikeNatives.cpp"
+    "${cs}/CstrikeHacks.cpp" "${cs}/CstrikeUtils.cpp" "${cs}/CstrikeUserMessages.cpp"
+    "${cs}/CstrikeItemsInfos.cpp" "${port}/public/resdk/mod_regamedll_api.cpp"
+    $<TARGET_OBJECTS:cs16_offsets>)
+target_include_directories(amxx_cstrike PRIVATE "${cs}" "${CMAKE_CURRENT_SOURCE_DIR}/cstrike")

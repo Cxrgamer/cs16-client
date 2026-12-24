@@ -1,5 +1,11 @@
 # Continuación de AMXX 1.10 en CS16 Android — 23/12/2026
 
+## Estado al 24/12/2026 (leer primero; lo de abajo es el plan original)
+
+- Fun y nVault: cargan en el teléfono (ARM64). Engine: su prueba pasó completa en el teléfono.
+- CStrike: portado (ver README.md, sección "CStrike module"). Pasa `cstrike-smoke.sma` contra el ReGameDLL real con un motor simulado en x86_64 y compila para ARM64 y ARMv7. **Falta probarlo en el teléfono** (`map cs_office`, sin bots).
+- Pendientes: CSX, Fakemeta y Ham Sandwich, en ese orden de riesgo.
+
 ## Base y restricciones
 
 - Repo: https://github.com/Cxrgamer/cs16-client, rama **experimental/amxx110-stage2**.

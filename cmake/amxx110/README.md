@@ -28,7 +28,7 @@ Then create a local server (e.g. `map de_dust2`), and run:
     amxx plugins
 
 Expect AMX Mod X 1.10.0-android-stage2 under Metamod-FWGS 5:13. Native
-modules Fun, Engine and nVault are bundled (other native modules are disabled), and plugins start with an empty list on
+modules Fun, Engine, CStrike and nVault are bundled (other native modules are disabled), and plugins start with an empty list on
 a clean installation. If there is a pre-existing AMXX config, it is not
 overwritten. Back it up and temporarily comment out existing plugin entries
 before the first trial, especially plugins using modules or private data.
@@ -43,7 +43,7 @@ The core creates missing directories and empty/comment-only configs in
 the actual Metamod game directory:
 
 * `cstrike/addons/amxmodx/configs/plugins.ini` — Pawn scripts only.
-* `cstrike/addons/amxmodx/configs/modules.ini` — native modules: uncomment `fun`, `engine` and `nvault` for explicit startup loading (plugins that include them also load them automatically).
+* `cstrike/addons/amxmodx/configs/modules.ini` — native modules: uncomment `fun`, `engine`, `cstrike` and `nvault` for explicit startup loading (plugins that include them also load them automatically).
 * `cstrike/addons/amxmodx/plugins/` — compiled 32-bit-cell `.amxx` files.
 * `cstrike/addons/amxmodx/logs/` — plugin logs.
 
@@ -77,6 +77,34 @@ Differences from upstream in this port:
   string pool. This also applies to Fun `strip_user_weapons`.
 * Camera and precache state are reset on every map change.
 
+## CStrike module
+
+Differences from upstream in this port:
+
+* It only works with the bundled ReGameDLL: the ReGameDLL API hook chains
+  replace upstream's x86 detours and memory signatures.
+* Private field offsets are computed by the compiler from the game classes of
+  the same build (`cstrike/cs16_offsets.cpp`), for both ARM ABIs. The i386
+  offsets in gamedata are not used, so module and game must come from the same
+  build. An unknown field is reported as an error instead of being guessed.
+  A few `CHostage` offsets are 4 bytes lower than in the PC gamedata; the
+  compiled layout is the one that counts.
+* Upstream wrote a pointer into the `m_szAnimExtention` character array; the
+  port copies the string.
+* `cs_set_user_model` with `update_index` looks the model up with
+  `MODEL_INDEX`, and Xash resends userinfo by itself.
+
+CSX (statistics) is a separate module and is not ported.
+
+To test it, compile `cstrike-smoke.sma`, add `cstrike-smoke.amxx` to
+plugins.ini and start an offline server without bots on a hostage map
+(`map cs_office`), so that hostage models are precached. Join a team and run
+`amxx_cstrike_smoke` (it changes your money, weapons and model and respawns
+you), buy armor or a weapon, then run `amxx_cstrike_report`. Every check should
+say PASS; `info` lines only print raw values. So far this passes against the
+real ReGameDLL with a simulated engine on x86_64, and compiles for both ARM
+ABIs; it has not run on a device yet.
+
 ## Port design
 
 * `amx.cpp`: 32-bit cells on both ARM ABIs, numeric opcodes, code-relative
@@ -103,11 +131,11 @@ Cxrgamer/nexora (6d55dc2) uses a separate 64-bit-cell ARM64 branch;
 this stage instead retains conventional 32-bit Pawn bytecode. Its
 API-24 NDK build and APK patching method are not reused.
 
-Fun, Engine and nVault are built against the matched headers with 32-bit cells,
+Fun, Engine, CStrike and nVault are built against the matched headers with 32-bit cells,
 packaged per ABI, and resolved through an explicit allowlist. Fun and nVault
-were confirmed loading on an ARM64 device; Engine has not run on a device yet. See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
-Next: CStrike,
-CSX and Fakemeta require pointer-width/edict/private-data verification.
+were confirmed loading on an ARM64 device and Engine passed its smoke test there;
+CStrike has not run on a device yet. See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
+Next: CSX and Fakemeta require pointer-width/edict/private-data verification.
 Ham Sandwich needs ARM-safe virtual-call trampolines and per-ABI
 gamedata/vtable verification; ReAPI requires ReGameDLL API checks,
 not assumptions about ReHLDS. SQLite/Regex/Sockets/GeoIP need their own
@@ -135,8 +163,8 @@ using their respective `verify-android.py` scripts. Run:
 The VM test executes actual upstream patched interpreter bytecode on
 x86_64 with a 32-bit cell, including native registration/reregistration,
 relative branch/call/return. The Metamod test uses a dummy startup
-plugin; the attach test uses the actual AMXX core, Fun, Engine and nVault and a simulated
-engine (asserts 3 modules, 3 correct).
+plugin; the attach test uses the actual AMXX core, Fun, Engine, CStrike and nVault and a
+simulated engine (asserts 4 modules, 4 correct).
 It intentionally does not exercise real Android runtime or map lifecycle.
 
 Device acceptance is still required: stage-1 map change on both ABIs;
