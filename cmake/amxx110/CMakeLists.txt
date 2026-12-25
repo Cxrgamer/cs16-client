@@ -16,7 +16,7 @@ file(REMOVE_RECURSE "${port}")
 file(MAKE_DIRECTORY "${port}")
 file(COPY "${upstream}/amxmodx" "${upstream}/public" "${upstream}/third_party" DESTINATION "${port}" PATTERN ".git" EXCLUDE)
 file(COPY "${upstream}/modules/fun" "${upstream}/modules/nvault"
-    "${upstream}/modules/engine" "${upstream}/modules/cstrike" DESTINATION "${port}/modules")
+    "${upstream}/modules/engine" "${upstream}/modules/cstrike" "${upstream}/modules/fakemeta" DESTINATION "${port}/modules")
 execute_process(COMMAND "${GIT_EXECUTABLE}" init -q WORKING_DIRECTORY "${port}" RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "Cannot stage AMXX")
@@ -77,17 +77,21 @@ add_amxx_module(nvault "${port}/modules/nvault/amxxapi.cpp" "${port}/modules/nva
 add_amxx_module(engine "${port}/modules/engine/amxxapi.cpp" "${port}/modules/engine/engine.cpp"
     "${port}/modules/engine/entity.cpp" "${port}/modules/engine/forwards.cpp" "${port}/modules/engine/globals.cpp")
 
-# Field offsets are taken from the game classes of this very build: the object
-# file borrows ReGameDLL's include paths, definitions and flags.
-add_library(cs16_offsets OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/cstrike/cs16_offsets.cpp")
-foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_FLAGS)
-    get_target_property(value regamedll ${property})
-    set_property(TARGET cs16_offsets PROPERTY ${property} "${value}")
-endforeach()
-target_include_directories(cs16_offsets PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/cstrike")
-set_target_properties(cs16_offsets PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED YES
-    POSITION_INDEPENDENT_CODE ON)
-add_dependencies(cs16_offsets appversion)
+# Field offsets are taken from the game classes of this very build: these object
+# files borrow ReGameDLL's include paths, definitions and flags.
+function(add_game_offsets name dir source)
+    add_library(${name} OBJECT "${CMAKE_CURRENT_SOURCE_DIR}/${dir}/${source}")
+    foreach(property INCLUDE_DIRECTORIES COMPILE_DEFINITIONS COMPILE_FLAGS)
+        get_target_property(value regamedll ${property})
+        set_property(TARGET ${name} PROPERTY ${property} "${value}")
+    endforeach()
+    target_include_directories(${name} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${dir}")
+    set_target_properties(${name} PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED YES
+        POSITION_INDEPENDENT_CODE ON)
+    add_dependencies(${name} appversion)
+endfunction()
+add_game_offsets(cs16_offsets cstrike cs16_offsets.cpp)
+add_game_offsets(cs16_pdata fakemeta pdata_map.cpp)
 
 # Upstream also builds CDetour and MemoryUtils for non-ReGameDLL servers.
 set(cs "${port}/modules/cstrike/cstrike")
@@ -96,3 +100,11 @@ add_amxx_module(cstrike "${cs}/CstrikeMain.cpp" "${cs}/CstrikePlayer.cpp" "${cs}
     "${cs}/CstrikeItemsInfos.cpp" "${port}/public/resdk/mod_regamedll_api.cpp"
     $<TARGET_OBJECTS:cs16_offsets>)
 target_include_directories(amxx_cstrike PRIVATE "${cs}" "${CMAKE_CURRENT_SOURCE_DIR}/cstrike")
+
+set(fm "${port}/modules/fakemeta")
+add_amxx_module(fakemeta "${fm}/fakemeta_amxx.cpp" "${fm}/dllfunc.cpp" "${fm}/engfunc.cpp"
+    "${fm}/pdata.cpp" "${fm}/pdata_entities.cpp" "${fm}/pdata_gamerules.cpp" "${fm}/forward.cpp"
+    "${fm}/fm_tr.cpp" "${fm}/fm_tr2.cpp" "${fm}/pev.cpp" "${fm}/glb.cpp" "${fm}/misc.cpp"
+    "${port}/public/resdk/mod_regamedll_api.cpp"
+    $<TARGET_OBJECTS:cs16_pdata>)
+target_include_directories(amxx_fakemeta PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakemeta")

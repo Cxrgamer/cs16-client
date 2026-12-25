@@ -34,7 +34,7 @@ index c670ecc..74988cf 100755
  
  //this ugly function is ultimately something like O(n^4).
 diff --git a/amxmodx/meta_api.cpp b/amxmodx/meta_api.cpp
-index cec5920..508f624 100755
+index cec5920..ecd85df 100755
 --- a/amxmodx/meta_api.cpp
 +++ b/amxmodx/meta_api.cpp
 @@ -1656,7 +1656,7 @@ static void CS16_InitLayout()
@@ -42,15 +42,15 @@ index cec5920..508f624 100755
      const Entry files[] = {
          {"addons/amxmodx/configs/plugins.ini", "; Experimental AMXX 1.10: add trusted .amxx plugins here.\n"},
 -        {"addons/amxmodx/configs/modules.ini", "; Native modules disabled during core validation.\n"},
-+        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, cstrike, nvault (autoload or uncomment).\n;fun\n;engine\n;cstrike\n;nvault\n"},
++        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, fakemeta, cstrike, nvault (autoload or uncomment).\n;fun\n;engine\n;fakemeta\n;cstrike\n;nvault\n"},
          {"addons/amxmodx/configs/core.ini", "; AMXX defaults\n"},
          {"addons/amxmodx/configs/amxx.cfg", "// Experimental AMXX 1.10 core\n"}
      };
 diff --git a/amxmodx/modules.cpp b/amxmodx/modules.cpp
-index 940052b..9318580 100755
+index 940052b..3093d8a 100755
 --- a/amxmodx/modules.cpp
 +++ b/amxmodx/modules.cpp
-@@ -821,26 +821,21 @@ bool ConvertModuleName(const char *pathString, char *path)
+@@ -821,26 +821,22 @@ bool ConvertModuleName(const char *pathString, char *path)
  
  bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool noFileBail)
  {
@@ -80,6 +80,7 @@ index 940052b..9318580 100755
 +    else if (!strcmp(shortname, "nvault")) name = "nvault";
 +    else if (!strcmp(shortname, "engine")) name = "engine";
 +    else if (!strcmp(shortname, "cstrike")) name = "cstrike";
++    else if (!strcmp(shortname, "fakemeta")) name = "fakemeta";
 +    if (!name || !simplify) {
 +        if (!noFileBail) report_error(1, "[AMXX] Android native module unavailable: %s", shortname);
 +        return false;
@@ -92,7 +93,7 @@ index 940052b..9318580 100755
  
  	if (noFileBail)
  	{
-@@ -912,12 +907,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
+@@ -912,12 +908,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
  
  	if (module->IsMetamod())
  	{
@@ -1731,6 +1732,1136 @@ index 12e356c..ec61ea7 100644
  // #define FN_DecalIndex						DecalIndex
  // #define FN_PointContents						PointContents
  // #define FN_MessageBegin						MessageBegin
+diff --git a/modules/fakemeta/dllfunc.cpp b/modules/fakemeta/dllfunc.cpp
+index a932acc..171a82b 100644
+--- a/modules/fakemeta/dllfunc.cpp
++++ b/modules/fakemeta/dllfunc.cpp
+@@ -73,11 +73,9 @@ static cell AMX_NATIVE_CALL dllfunc(AMX *amx,cell *params)
+ 			CHECK_ENTITY(index);
+ 			cRet = MF_GetAmxAddr(amx, params[3]);
+ 
+-			KeyValueData *kvd;
+-			if (*cRet == 0)
+-				kvd = &(g_kvd_glb.kvd);
+-			else
+-				kvd = reinterpret_cast<KeyValueData *>(*cRet);
++			KeyValueData *kvd = FmKeyValue(amx, *cRet);
++			if (!kvd)
++				return 0;
+ 
+ 			gpGamedllFuncs->dllapi_table->pfnKeyValue(TypeConversion.id_to_edict(index), kvd);
+ 			return 1;
+@@ -211,7 +209,7 @@ static cell AMX_NATIVE_CALL dllfunc(AMX *amx,cell *params)
+ 
+ 	case	DLLFunc_PM_FindTextureType:	// char )( char *name );
+ 		temp = MF_GetAmxString(amx,params[2],0,&len);
+-		return gpGamedllFuncs->dllapi_table->pfnPM_FindTextureType(temp);
++		return gpGamedllFuncs->dllapi_table->pfnPM_FindTextureType(const_cast<char *>(temp));
+ 
+ 	case	DLLFunc_RegisterEncoders:	// void )	( void );
+ 		gpGamedllFuncs->dllapi_table->pfnRegisterEncoders();
+@@ -264,10 +262,9 @@ static cell AMX_NATIVE_CALL dllfunc(AMX *amx,cell *params)
+ 		if ((params[0] / sizeof(cell)) == 4)
+ 		{
+ 			cell *ptr = MF_GetAmxAddr(amx, params[4]);
+-			if (*ptr == 0)
+-				cd = &g_cd_glb;
+-			else
+-				cd = reinterpret_cast<clientdata_s *>(*ptr);
++			cd = FmArg(amx, *ptr, FM_H_CLIENTDATA, &g_cd_glb, "clientdata");
++			if (!cd)
++				return 0;
+ 		}
+ 		else
+ 			cd = &g_cd_glb;
+@@ -279,10 +276,9 @@ static cell AMX_NATIVE_CALL dllfunc(AMX *amx,cell *params)
+ 	case	DLLFunc_AddToFullPack:		// int ) (struct entity_state_s *state, int e, edict_t *ent, edict_t *host, int hostflags, int player, unsigned char *pSet)
+ 		cRet = MF_GetAmxAddr(amx, params[2]);
+ 
+-		if (*cRet == 0)
+-			es = &g_es_glb;
+-		else
+-			es = reinterpret_cast<entity_state_t *>(*cRet);
++		es = FmArg(amx, *cRet, FM_H_ENTITYSTATE, &g_es_glb, "entity state");
++			if (!es)
++				return 0;
+ 
+ 		// int e
+ 		cRet = MF_GetAmxAddr(amx, params[3]);
+@@ -308,7 +304,9 @@ static cell AMX_NATIVE_CALL dllfunc(AMX *amx,cell *params)
+ 
+ 		// unsigned char *pSet
+ 		cRet = MF_GetAmxAddr(amx, params[8]);
+-		pset = reinterpret_cast<unsigned char *>(*cRet);
++		pset = FmArg<unsigned char>(amx, *cRet, FM_H_PSET, nullptr, "visibility set");
++		if (!pset && *cRet)
++			return 0;
+ 
+ 		return gpGamedllFuncs->dllapi_table->pfnAddToFullPack(es, iparam1, TypeConversion.id_to_edict(index), TypeConversion.id_to_edict(indexb), iparam2, iparam3, pset);
+ 	case DLLFunc_CmdStart:			// void ) (const edict_t *player, const struct usercmd_s *cmd, unsigned int random_seed)
+@@ -319,10 +317,9 @@ static cell AMX_NATIVE_CALL dllfunc(AMX *amx,cell *params)
+ 		usercmd_t *uc;
+ 		cRet = MF_GetAmxAddr(amx, params[3]);
+ 
+-		if (*cRet == 0)
+-			uc = &g_uc_glb;
+-		else
+-			uc = reinterpret_cast<usercmd_t *>(*cRet);
++		uc = FmArg(amx, *cRet, FM_H_USERCMD, &g_uc_glb, "usercmd");
++			if (!uc)
++				return 0;
+ 
+ 
+ 		cRet = MF_GetAmxAddr(amx, params[4]);
+@@ -348,10 +345,9 @@ static cell AMX_NATIVE_CALL dllfunc(AMX *amx,cell *params)
+ 
+ 		cRet = MF_GetAmxAddr(amx, params[4]);
+ 
+-		if (*cRet == 0)
+-			es = &g_es_glb;
+-		else
+-			es = reinterpret_cast<entity_state_t *>(*cRet);
++		es = FmArg(amx, *cRet, FM_H_ENTITYSTATE, &g_es_glb, "entity state");
++			if (!es)
++				return 0;
+ 
+ 		cRet = MF_GetAmxAddr(amx, params[5]);
+ 		index = cRet[0];
+diff --git a/modules/fakemeta/engfunc.cpp b/modules/fakemeta/engfunc.cpp
+index 4bec622..04b48ad 100644
+--- a/modules/fakemeta/engfunc.cpp
++++ b/modules/fakemeta/engfunc.cpp
+@@ -401,10 +401,9 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 		if ((params[0] / sizeof(cell)) == 6)
+ 		{
+ 			cell *ptr = MF_GetAmxAddr(amx, params[6]);
+-			if (*ptr == 0)
+-				tr = &g_tr_2;
+-			else
+-				tr = reinterpret_cast<TraceResult *>(*ptr);
++			tr = FmArg(amx, *ptr, FM_H_TRACE, &g_tr_2, "trace");
++			if (!tr)
++				return 0;
+ 		} else {
+ 			tr = &g_tr;
+ 		}
+@@ -422,10 +421,9 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 		if ((params[0] / sizeof(cell)) == 4)
+ 		{
+ 			cell *ptr = MF_GetAmxAddr(amx, params[4]);
+-			if (*ptr == 0)
+-				tr = &g_tr_2;
+-			else
+-				tr = reinterpret_cast<TraceResult *>(*ptr);
++			tr = FmArg(amx, *ptr, FM_H_TRACE, &g_tr_2, "trace");
++			if (!tr)
++				return 0;
+ 		} else {
+ 			tr = &g_tr;
+ 		}
+@@ -453,10 +451,9 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 		if ((params[0] / sizeof(cell)) == 7)
+ 		{
+ 			cell *ptr = MF_GetAmxAddr(amx, params[7]);
+-			if (*ptr == 0)
+-				tr = &g_tr_2;
+-			else
+-				tr = reinterpret_cast<TraceResult *>(*ptr);
++			tr = FmArg(amx, *ptr, FM_H_TRACE, &g_tr_2, "trace");
++			if (!tr)
++				return 0;
+ 		} else {
+ 			tr = &g_tr;
+ 		}
+@@ -483,10 +480,9 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 		if ((params[0] / sizeof(cell)) == 7)
+ 		{
+ 			cell *ptr = MF_GetAmxAddr(amx, params[7]);
+-			if (*ptr == 0)
+-				tr = &g_tr_2;
+-			else
+-				tr = reinterpret_cast<TraceResult *>(*ptr);
++			tr = FmArg(amx, *ptr, FM_H_TRACE, &g_tr_2, "trace");
++			if (!tr)
++				return 0;
+ 		} else {
+ 			tr = &g_tr;
+ 		}
+@@ -511,10 +507,9 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 		if ((params[0] / sizeof(cell)) == 6)
+ 		{
+ 			cell *ptr = MF_GetAmxAddr(amx, params[6]);
+-			if (*ptr == 0)
+-				tr = &g_tr_2;
+-			else
+-				tr = reinterpret_cast<TraceResult *>(*ptr);
++			tr = FmArg(amx, *ptr, FM_H_TRACE, &g_tr_2, "trace");
++			if (!tr)
++				return 0;
+ 		} else {
+ 			tr = &g_tr;
+ 		}
+@@ -945,7 +940,9 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 		index = cRet[0];
+ 		CHECK_ENTITY(index);
+ 		cRet = MF_GetAmxAddr(amx, params[3]);
+-		pset = (unsigned char *)cRet[0];
++		pset = FmArg<unsigned char>(amx, cRet[0], FM_H_PSET, nullptr, "visibility set");
++		if (!pset && cRet[0])
++			return 0;
+ 		return (*g_engfuncs.pfnCheckVisibility)(TypeConversion.id_to_edict(index), pset);
+ 
+ 		// pfnGetCurrentPlayer
+@@ -1023,7 +1020,9 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 		return 1;
+ 	case	EngFunc_InfoKeyValue:	// char*	)			(char *infobuffer, char *key);
+ 		cRet = MF_GetAmxAddr(amx,params[2]);
+-		temp = reinterpret_cast<char *>(cRet[0]);
++		temp = FmInfoBuffer(amx, cRet[0]);
++		if (!temp)
++			return 0;
+ 		temp2 = MF_GetAmxString(amx,params[3],0,&len);
+ 
+ 		temp = (*g_engfuncs.pfnInfoKeyValue)(temp, temp2);
+@@ -1036,7 +1035,9 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 
+ 	case	EngFunc_SetKeyValue:	// void )			(char *infobuffer, char *key, char *value);
+ 		cRet = MF_GetAmxAddr(amx, params[2]);
+-		temp3 = reinterpret_cast<char *>(cRet[0]);
++		temp3 = FmInfoBuffer(amx, cRet[0]);
++		if (!temp3)
++			return 0;
+ 		temp = MF_GetAmxString(amx, params[3], 1, &len);
+ 		temp2 = MF_GetAmxString(amx, params[4], 2, &len);
+ 		(*g_engfuncs.pfnSetKeyValue)(temp3, temp, temp2);
+@@ -1048,7 +1049,9 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 		CHECK_ENTITY(index);
+ 
+ 		cRet = MF_GetAmxAddr(amx, params[3]);
+-		temp = reinterpret_cast<char *>(cRet[0]);
++		temp = FmInfoBuffer(amx, cRet[0]);
++		if (!temp)
++			return 0;
+ 
+ 		temp2 = MF_GetAmxString(amx, params[4], 0, &len);
+ 		temp3 = MF_GetAmxString(amx, params[5], 1, &len);
+@@ -1062,10 +1065,9 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 
+ 		cRet = MF_GetAmxAddr(amx, params[3]);
+ 
+-		if (*cRet == 0)
+-			es = &g_es_glb;
+-		else
+-			es = reinterpret_cast<entity_state_t *>(*cRet);
++		es = FmArg(amx, *cRet, FM_H_ENTITYSTATE, &g_es_glb, "entity state");
++			if (!es)
++				return 0;
+ 
+ 		return (*g_engfuncs.pfnCreateInstancedBaseline)(iparam1, es);
+ 	case EngFunc_GetInfoKeyBuffer:		// char *)			(edict_t *e);
+@@ -1078,7 +1080,7 @@ static cell AMX_NATIVE_CALL engfunc(AMX *amx, cell *params)
+ 		}
+ 
+ 		temp = (*g_engfuncs.pfnGetInfoKeyBuffer)((index == -1) ? NULL : TypeConversion.id_to_edict(index));
+-		return reinterpret_cast<cell>(temp);
++		return FmStable(temp, FM_H_INFOBUFFER);
+ 	case EngFunc_AlertMessage:			// void )			(ALERT_TYPE atype, char *szFmt, ...);
+ 		cRet = MF_GetAmxAddr(amx, params[2]);
+ 		iparam1 = cRet[0];
+diff --git a/modules/fakemeta/fakemeta_amxx.h b/modules/fakemeta/fakemeta_amxx.h
+index 6fb0518..01119cc 100644
+--- a/modules/fakemeta/fakemeta_amxx.h
++++ b/modules/fakemeta/fakemeta_amxx.h
+@@ -61,6 +61,8 @@
+ 	}
+ 
+ 
++#include "fm_handles.h"
++
+ extern AMX_NATIVE_INFO engfunc_natives[];
+ extern AMX_NATIVE_INFO dllfunc_natives[];
+ extern AMX_NATIVE_INFO forward_natives[];
+diff --git a/modules/fakemeta/fm_tr2.cpp b/modules/fakemeta/fm_tr2.cpp
+index 33e6eb7..5fbdc5d 100644
+--- a/modules/fakemeta/fm_tr2.cpp
++++ b/modules/fakemeta/fm_tr2.cpp
+@@ -28,11 +28,9 @@ usercmd_t g_uc_glb;
+ 
+ static cell AMX_NATIVE_CALL set_tr2(AMX *amx, cell *params)
+ {
+-	TraceResult *tr;
+-	if (params[1] == 0)
+-		tr = &g_tr_2;
+-	else
+-		tr = reinterpret_cast<TraceResult *>(params[1]);
++	TraceResult *tr = FmArg(amx, params[1], FM_H_TRACE, &g_tr_2, "trace");
++	if (!tr)
++		return 0;
+ 
+ 	if (*params / sizeof(cell) < 3)
+ 	{
+@@ -112,11 +110,9 @@ static cell AMX_NATIVE_CALL set_tr2(AMX *amx, cell *params)
+ 
+ static cell AMX_NATIVE_CALL get_tr2(AMX *amx, cell *params)
+ {
+-	TraceResult *tr;
+-	if (params[1] == 0)
+-		tr = &g_tr_2;
+-	else
+-		tr = reinterpret_cast<TraceResult *>(params[1]);
++	TraceResult *tr = FmArg(amx, params[1], FM_H_TRACE, &g_tr_2, "trace");
++	if (!tr)
++		return 0;
+ 
+ 	cell *ptr;
+ 
+@@ -185,11 +181,9 @@ static cell AMX_NATIVE_CALL get_tr2(AMX *amx, cell *params)
+ 
+ static cell AMX_NATIVE_CALL get_kvd(AMX *amx, cell *params)
+ {
+-	KeyValueData *kvd;
+-	if (params[1] == 0)
+-		kvd = &(g_kvd_glb.kvd);
+-	else
+-		kvd = reinterpret_cast<KeyValueData *>(params[1]);
++	KeyValueData *kvd = FmKeyValue(amx, params[1]);
++	if (!kvd)
++		return 0;
+ 
+ 	switch (params[2])
+ 	{
+@@ -239,22 +233,17 @@ static cell AMX_NATIVE_CALL set_kvd(AMX *amx, cell *params)
+ 	KVD_Wrapper *kvdw = nullptr;
+ 	KeyValueData *kvd = nullptr;
+ 	
+-	KVD_Wrapper *tmpw = reinterpret_cast<KVD_Wrapper *>(params[1]);
+-	if (params[1] == 0 || tmpw == &g_kvd_glb) {
++	if (params[1] == 0) {
+ 		kvdw = &g_kvd_glb;
+ 		kvd = &(kvdw->kvd);
++	} else if ((kvdw = static_cast<KVD_Wrapper *>(FmResolve(params[1], FM_H_KVWRAPPER))) != nullptr) {
++		kvd = &(kvdw->kvd);
+ 	} else {
+-		for (size_t i = 0; i < g_KVDWs.length(); ++i) {
+-			if (g_KVDWs[i] == tmpw) {
+-				kvdw = tmpw;
+-				kvd = &(kvdw->kvd);
+-			}
+-		}
+-
+-		if (kvdw == nullptr) {
+-			kvdw = &g_kvd_ext;
+-			kvd = reinterpret_cast<KeyValueData *>(tmpw);
+-		}
++		// KeyValueData lent by a forward: new strings are kept in g_kvd_ext.
++		kvd = FmKeyValue(amx, params[1]);
++		if (!kvd)
++			return 0;
++		kvdw = &g_kvd_ext;
+ 	}
+ 
+ 	if (*params / sizeof(cell) < 3)
+@@ -300,11 +289,9 @@ static cell AMX_NATIVE_CALL set_kvd(AMX *amx, cell *params)
+ 
+ static cell AMX_NATIVE_CALL get_cd(AMX *amx, cell *params)
+ {
+-	clientdata_s *cd;
+-	if (params[1] == 0)
+-		cd = &g_cd_glb;
+-	else
+-		cd = reinterpret_cast<clientdata_t *>(params[1]);
++	clientdata_s *cd = FmArg(amx, params[1], FM_H_CLIENTDATA, &g_cd_glb, "clientdata");
++	if (!cd)
++		return 0;
+ 
+ 	cell *ptr;
+ 
+@@ -454,11 +441,9 @@ static cell AMX_NATIVE_CALL set_cd(AMX *amx, cell *params)
+ 		return 0;
+ 	}
+ 
+-	clientdata_s *cd;
+-	if (params[1] == 0)
+-		cd = &g_cd_glb;
+-	else
+-		cd = reinterpret_cast<clientdata_t *>(params[1]);
++	clientdata_s *cd = FmArg(amx, params[1], FM_H_CLIENTDATA, &g_cd_glb, "clientdata");
++	if (!cd)
++		return 0;
+ 
+ 	cell *ptr = MF_GetAmxAddr(amx, params[3]);
+ 	char *phys;
+@@ -612,11 +597,9 @@ static cell AMX_NATIVE_CALL set_cd(AMX *amx, cell *params)
+ 
+ static cell AMX_NATIVE_CALL get_es(AMX *amx, cell *params)
+ {
+-	entity_state_t *es;
+-	if (params[1] == 0)
+-		es = &g_es_glb;
+-	else
+-		es = reinterpret_cast<entity_state_t *>(params[1]);
++	entity_state_t *es = FmArg(amx, params[1], FM_H_ENTITYSTATE, &g_es_glb, "entity state");
++	if (!es)
++		return 0;
+ 
+ 	cell *ptr;
+ 
+@@ -853,11 +836,9 @@ static cell AMX_NATIVE_CALL set_es(AMX *amx, cell *params)
+ 		return 0;
+ 	}
+ 
+-	entity_state_t *es;
+-	if (params[1] == 0)
+-		es = &g_es_glb;
+-	else
+-		es = reinterpret_cast<entity_state_t *>(params[1]);
++	entity_state_t *es = FmArg(amx, params[1], FM_H_ENTITYSTATE, &g_es_glb, "entity state");
++	if (!es)
++		return 0;
+ 
+ 	cell *ptr = MF_GetAmxAddr(amx, params[3]);
+ 
+@@ -1090,11 +1071,9 @@ static cell AMX_NATIVE_CALL set_es(AMX *amx, cell *params)
+ 
+ static cell AMX_NATIVE_CALL get_uc(AMX *amx, cell *params)
+ {
+-	usercmd_t *uc;
+-	if (params[1] == 0)
+-		uc = &g_uc_glb;
+-	else
+-		uc = reinterpret_cast<usercmd_t *>(params[1]);
++	usercmd_t *uc = FmArg(amx, params[1], FM_H_USERCMD, &g_uc_glb, "usercmd");
++	if (!uc)
++		return 0;
+ 
+ 	cell *ptr;
+ 
+@@ -1153,11 +1132,9 @@ static cell AMX_NATIVE_CALL set_uc(AMX *amx, cell *params)
+ 		return 0;
+ 	}
+ 
+-	usercmd_t *uc;
+-	if (params[1] == 0)
+-		uc = &g_uc_glb;
+-	else
+-		uc = reinterpret_cast<usercmd_t *>(params[1]);
++	usercmd_t *uc = FmArg(amx, params[1], FM_H_USERCMD, &g_uc_glb, "usercmd");
++	if (!uc)
++		return 0;
+ 
+ 	cell *ptr = MF_GetAmxAddr(amx, params[3]);
+ 
+@@ -1223,12 +1200,12 @@ static cell AMX_NATIVE_CALL create_tr2(AMX *amx, cell *params)
+ 		g_FreeTRs.pop();
+ 	}
+ 	memset(static_cast<void *>(tr), 0, sizeof(TraceResult));
+-	return reinterpret_cast<cell>(tr);
++	return FmOwn(tr, FM_H_TRACE);
+ }
+ 
+ static cell AMX_NATIVE_CALL free_tr2(AMX *amx, cell *params)
+ {
+-	TraceResult *tr = reinterpret_cast<TraceResult *>(params[1]);
++	TraceResult *tr = static_cast<TraceResult *>(FmRelease(params[1], FM_H_TRACE));
+ 	if (!tr)
+ 	{
+ 		return 0;
+@@ -1258,16 +1235,15 @@ static cell AMX_NATIVE_CALL create_kvd(AMX *amx, cell *params)
+ 
+ 	g_KVDWs.append(kvdw);
+ 
+-	return reinterpret_cast<cell>(kvdw);
++	return FmOwn(kvdw, FM_H_KVWRAPPER);
+ }
+ 
+ static cell AMX_NATIVE_CALL free_kvd(AMX *amx, cell *params) {
+-	if (params[1] == 0) {
++	KVD_Wrapper *kvdw = static_cast<KVD_Wrapper *>(FmRelease(params[1], FM_H_KVWRAPPER));
++	if (!kvdw) {
+ 		return 0;
+ 	}
+ 
+-	KVD_Wrapper *kvdw = reinterpret_cast<KVD_Wrapper *>(params[1]);
+-
+ 	for (size_t i = 0; i < g_KVDWs.length(); ++i) {
+ 		if (g_KVDWs[i] == kvdw) {
+ 			g_KVDWs.remove(i);
+diff --git a/modules/fakemeta/forward.cpp b/modules/fakemeta/forward.cpp
+index e5dc4b5..6fd81cd 100644
+--- a/modules/fakemeta/forward.cpp
++++ b/modules/fakemeta/forward.cpp
+@@ -100,13 +100,13 @@ SIMPLE_INT_HOOK_CONSTSTRING(PrecacheSound);
+ 
+ void ClientUserInfoChanged(edict_t *e, char *infobuffer)
+ {
+-	FM_ENG_HANDLE(FM_ClientUserInfoChanged, (Engine[FM_ClientUserInfoChanged].at(i), (cell)ENTINDEX(e), (cell)infobuffer));
++	FM_ENG_HANDLE(FM_ClientUserInfoChanged, (Engine[FM_ClientUserInfoChanged].at(i), (cell)ENTINDEX(e), FmStable(infobuffer, FM_H_INFOBUFFER)));
+ 	RETURN_META(mswi(lastFmRes));
+ }
+ 
+ void ClientUserInfoChanged_post(edict_t *e, char *infobuffer)
+ {
+-	FM_ENG_HANDLE_POST(FM_ClientUserInfoChanged, (EnginePost[FM_ClientUserInfoChanged].at(i), (cell)ENTINDEX(e), (cell)infobuffer)); 
++	FM_ENG_HANDLE_POST(FM_ClientUserInfoChanged, (EnginePost[FM_ClientUserInfoChanged].at(i), (cell)ENTINDEX(e), FmStable(infobuffer, FM_H_INFOBUFFER))); 
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+@@ -129,7 +129,7 @@ void TraceLine(const float *v1, const float *v2, int fNoMonsters, edict_t *pentT
+ 	gfm_tr=ptr;
+ 	PREPARE_VECTOR(v1);
+ 	PREPARE_VECTOR(v2);
+-	FM_ENG_HANDLE(FM_TraceLine, (Engine[FM_TraceLine].at(i), p_v1, p_v2, (cell)fNoMonsters, (cell)ENTINDEX(pentToSkip) , (cell)ptr));
++	FM_ENG_HANDLE(FM_TraceLine, (Engine[FM_TraceLine].at(i), p_v1, p_v2, (cell)fNoMonsters, (cell)ENTINDEX(pentToSkip) , FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META(mswi(lastFmRes));
+ }
+ 
+@@ -138,21 +138,21 @@ void TraceLine_post(const float *v1, const float *v2, int fNoMonsters, edict_t *
+ 	gfm_tr=ptr;
+ 	PREPARE_VECTOR(v1);
+ 	PREPARE_VECTOR(v2);
+-	FM_ENG_HANDLE_POST(FM_TraceLine, (EnginePost[FM_TraceLine].at(i), p_v1, p_v2, (cell)fNoMonsters, (cell)ENTINDEX(pentToSkip), (cell)ptr));
++	FM_ENG_HANDLE_POST(FM_TraceLine, (EnginePost[FM_TraceLine].at(i), p_v1, p_v2, (cell)fNoMonsters, (cell)ENTINDEX(pentToSkip), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+ void TraceToss(edict_t* pent, edict_t* pentToIgnore, TraceResult *ptr)
+ {
+ 	gfm_tr = ptr;
+-	FM_ENG_HANDLE(FM_TraceToss, (Engine[FM_TraceToss].at(i), (cell)ENTINDEX(pent), (cell)ENTINDEX(pentToIgnore), (cell)ptr));
++	FM_ENG_HANDLE(FM_TraceToss, (Engine[FM_TraceToss].at(i), (cell)ENTINDEX(pent), (cell)ENTINDEX(pentToIgnore), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META(mswi(lastFmRes));
+ }
+ 
+ void TraceToss_post(edict_t* pent, edict_t* pentToIgnore, TraceResult *ptr)
+ {
+ 	gfm_tr = ptr;
+-	FM_ENG_HANDLE_POST(FM_TraceToss, (EnginePost[FM_TraceToss].at(i), (cell)ENTINDEX(pent), (cell)ENTINDEX(pentToIgnore), (cell)ptr));
++	FM_ENG_HANDLE_POST(FM_TraceToss, (EnginePost[FM_TraceToss].at(i), (cell)ENTINDEX(pent), (cell)ENTINDEX(pentToIgnore), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+@@ -161,7 +161,7 @@ int TraceMonsterHull(edict_t *pEdict, const float *v1, const float *v2, int fNoM
+ 	gfm_tr = ptr;
+ 	PREPARE_VECTOR(v1);
+ 	PREPARE_VECTOR(v2);
+-	FM_ENG_HANDLE(FM_TraceMonsterHull, (Engine[FM_TraceMonsterHull].at(i), (cell)ENTINDEX(pEdict), p_v1, p_v2, (cell)fNoMonsters, (cell)ENTINDEX(pentToSkip), (cell)ptr));
++	FM_ENG_HANDLE(FM_TraceMonsterHull, (Engine[FM_TraceMonsterHull].at(i), (cell)ENTINDEX(pEdict), p_v1, p_v2, (cell)fNoMonsters, (cell)ENTINDEX(pentToSkip), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META_VALUE(mswi(lastFmRes), (int)mlCellResult);
+ }
+ 
+@@ -171,7 +171,7 @@ int TraceMonsterHull_post(edict_t *pEdict, const float *v1, const float *v2, int
+ 	PREPARE_VECTOR(v1);
+ 	PREPARE_VECTOR(v2);
+ 	origCellRet = META_RESULT_ORIG_RET(int);
+-	FM_ENG_HANDLE_POST(FM_TraceMonsterHull, (EnginePost[FM_TraceMonsterHull].at(i), (cell)ENTINDEX(pEdict), p_v1, p_v2, (cell)fNoMonsters, (cell)ENTINDEX(pentToSkip), (cell)ptr));
++	FM_ENG_HANDLE_POST(FM_TraceMonsterHull, (EnginePost[FM_TraceMonsterHull].at(i), (cell)ENTINDEX(pEdict), p_v1, p_v2, (cell)fNoMonsters, (cell)ENTINDEX(pentToSkip), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META_VALUE(MRES_IGNORED, (int)mlCellResult);
+ }
+ 
+@@ -180,7 +180,7 @@ void TraceHull(const float *v1, const float *v2, int fNoMonsters, int hullNumber
+ 	gfm_tr = ptr;
+ 	PREPARE_VECTOR(v1);
+ 	PREPARE_VECTOR(v2);
+-	FM_ENG_HANDLE(FM_TraceHull, (Engine[FM_TraceHull].at(i), p_v1, p_v2, (cell)fNoMonsters, (cell)hullNumber, (cell)ENTINDEX(pentToSkip), (cell)ptr));
++	FM_ENG_HANDLE(FM_TraceHull, (Engine[FM_TraceHull].at(i), p_v1, p_v2, (cell)fNoMonsters, (cell)hullNumber, (cell)ENTINDEX(pentToSkip), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META(mswi(lastFmRes));
+ }
+ 
+@@ -189,7 +189,7 @@ void TraceHull_post(const float *v1, const float *v2, int fNoMonsters, int hullN
+ 	gfm_tr = ptr;
+ 	PREPARE_VECTOR(v1);
+ 	PREPARE_VECTOR(v2);
+-	FM_ENG_HANDLE_POST(FM_TraceHull, (EnginePost[FM_TraceHull].at(i), p_v1, p_v2, (cell)fNoMonsters, (cell)hullNumber, (cell)ENTINDEX(pentToSkip), (cell)ptr));
++	FM_ENG_HANDLE_POST(FM_TraceHull, (EnginePost[FM_TraceHull].at(i), p_v1, p_v2, (cell)fNoMonsters, (cell)hullNumber, (cell)ENTINDEX(pentToSkip), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+@@ -198,7 +198,7 @@ void TraceModel(const float *v1, const float *v2, int hullNumber, edict_t *pent,
+ 	gfm_tr = ptr;
+ 	PREPARE_VECTOR(v1);
+ 	PREPARE_VECTOR(v2);
+-	FM_ENG_HANDLE(FM_TraceModel, (Engine[FM_TraceModel].at(i), p_v1, p_v2, (cell)hullNumber, (cell)ENTINDEX(pent), (cell)ptr));
++	FM_ENG_HANDLE(FM_TraceModel, (Engine[FM_TraceModel].at(i), p_v1, p_v2, (cell)hullNumber, (cell)ENTINDEX(pent), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META(mswi(lastFmRes));
+ }
+ 
+@@ -207,7 +207,7 @@ void TraceModel_post(const float *v1, const float *v2, int hullNumber, edict_t *
+ 	gfm_tr = ptr;
+ 	PREPARE_VECTOR(v1);
+ 	PREPARE_VECTOR(v2);
+-	FM_ENG_HANDLE_POST(FM_TraceModel, (EnginePost[FM_TraceModel].at(i), p_v1, p_v2, (cell)hullNumber, (cell)ENTINDEX(pent), (cell)ptr));
++	FM_ENG_HANDLE_POST(FM_TraceModel, (EnginePost[FM_TraceModel].at(i), p_v1, p_v2, (cell)hullNumber, (cell)ENTINDEX(pent), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+@@ -233,7 +233,7 @@ void TraceSphere(const float *v1, const float *v2, int fNoMonsters, float radius
+ 	gfm_tr = ptr;
+ 	PREPARE_VECTOR(v1);
+ 	PREPARE_VECTOR(v2);
+-	FM_ENG_HANDLE(FM_TraceSphere, (Engine[FM_TraceSphere].at(i), p_v1, p_v2, (cell)fNoMonsters, radius, (cell)ENTINDEX(pentToSkip), (cell)ptr));
++	FM_ENG_HANDLE(FM_TraceSphere, (Engine[FM_TraceSphere].at(i), p_v1, p_v2, (cell)fNoMonsters, radius, (cell)ENTINDEX(pentToSkip), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META(mswi(lastFmRes));
+ }
+ 
+@@ -242,7 +242,7 @@ void TraceSphere_post(const float *v1, const float *v2, int fNoMonsters, float r
+ 	gfm_tr = ptr;
+ 	PREPARE_VECTOR(v1);
+ 	PREPARE_VECTOR(v2);
+-	FM_ENG_HANDLE_POST(FM_TraceSphere, (EnginePost[FM_TraceSphere].at(i), p_v1, p_v2, (cell)fNoMonsters, radius, (cell)ENTINDEX(pentToSkip), (cell)ptr));
++	FM_ENG_HANDLE_POST(FM_TraceSphere, (EnginePost[FM_TraceSphere].at(i), p_v1, p_v2, (cell)fNoMonsters, radius, (cell)ENTINDEX(pentToSkip), FmLend(ptr, FM_H_TRACE)));
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+@@ -259,13 +259,13 @@ typedef struct KeyValueData_s
+ */
+ void KeyValue(edict_t* entity, KeyValueData* data)
+ {
+-	FM_ENG_HANDLE(FM_KeyValue, (Engine[FM_KeyValue].at(i), (cell)ENTINDEX(entity), (cell)(data)));
++	FM_ENG_HANDLE(FM_KeyValue, (Engine[FM_KeyValue].at(i), (cell)ENTINDEX(entity), FmLend(data, FM_H_KEYVALUE)));
+ 	RETURN_META(mswi(lastFmRes));
+ }
+ 
+ void KeyValue_post(edict_t* entity, KeyValueData* data)
+ {
+-	FM_ENG_HANDLE_POST(FM_KeyValue, (EnginePost[FM_KeyValue].at(i), (cell)ENTINDEX(entity), (cell)(data)));
++	FM_ENG_HANDLE_POST(FM_KeyValue, (EnginePost[FM_KeyValue].at(i), (cell)ENTINDEX(entity), FmLend(data, FM_H_KEYVALUE)));
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+@@ -512,7 +512,7 @@ SIMPLE_VOID_HOOK_CONSTEDICT_FLOAT_FLOAT(CrosshairAngle);
+ SIMPLE_VOID_HOOK_CONSTEDICT_INT_INT_INT_INT(FadeClientVolume);
+ 
+ // pfnSetClientMaxspeed
+-SIMPLE_VOID_HOOK_CONSTEDICT_FLOAT(SetClientMaxspeed);
++SIMPLE_VOID_HOOK_EDICT_FLOAT(SetClientMaxspeed);
+ 
+ // pfnPrecacheGeneric
+ SIMPLE_INT_HOOK_CONSTSTRING(PrecacheGeneric);
+@@ -580,16 +580,16 @@ void BuildSoundMsg_post(edict_t *entity, int channel, const char *sample, float
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+-int CheckVisibility(const edict_t *entity, unsigned char *pset)
++int CheckVisibility(edict_t *entity, unsigned char *pset)
+ {
+-	FM_ENG_HANDLE(FM_CheckVisibility, (Engine[FM_CheckVisibility].at(i), (cell)ENTINDEX(entity), (cell)pset));
++	FM_ENG_HANDLE(FM_CheckVisibility, (Engine[FM_CheckVisibility].at(i), (cell)ENTINDEX(entity), FmLend(pset, FM_H_PSET)));
+ 	RETURN_META_VALUE(mswi(lastFmRes), (int)mlCellResult);
+ }
+ 
+-int CheckVisibility_post(const edict_t *entity, unsigned char *pset)
++int CheckVisibility_post(edict_t *entity, unsigned char *pset)
+ {
+ 	origCellRet = META_RESULT_ORIG_RET(int);
+-	FM_ENG_HANDLE(FM_CheckVisibility, (Engine[FM_CheckVisibility].at(i), (cell)ENTINDEX(entity), (cell)pset));
++	FM_ENG_HANDLE(FM_CheckVisibility, (Engine[FM_CheckVisibility].at(i), (cell)ENTINDEX(entity), FmLend(pset, FM_H_PSET)));
+ 	RETURN_META_VALUE(MRES_IGNORED, (int)mlCellResult);
+ }
+ 
+@@ -623,7 +623,7 @@ SIMPLE_INT_HOOK_CONSTSTRING(IsMapValid);
+ int CreateInstancedBaseline(int classname, struct entity_state_s *baseline)
+ {
+ 	g_es_hook = baseline;
+-	FM_ENG_HANDLE(FM_CreateInstancedBaseline, (Engine[FM_CreateInstancedBaseline].at(i), (cell)classname, (cell)baseline));
++	FM_ENG_HANDLE(FM_CreateInstancedBaseline, (Engine[FM_CreateInstancedBaseline].at(i), (cell)classname, FmLend(baseline, FM_H_ENTITYSTATE)));
+ 	RETURN_META_VALUE(mswi(lastFmRes), (int)mlCellResult);
+ }
+ 
+@@ -631,21 +631,34 @@ int CreateInstancedBaseline_post(int classname, struct entity_state_s *baseline)
+ {
+ 	g_es_hook = baseline;
+ 	origCellRet = META_RESULT_ORIG_RET(int);
+-	FM_ENG_HANDLE_POST(FM_CreateInstancedBaseline, (EnginePost[FM_CreateInstancedBaseline].at(i), (cell)classname, (cell)baseline));
++	FM_ENG_HANDLE_POST(FM_CreateInstancedBaseline, (EnginePost[FM_CreateInstancedBaseline].at(i), (cell)classname, FmLend(baseline, FM_H_ENTITYSTATE)));
+ 	RETURN_META_VALUE(MRES_IGNORED, (int)mlCellResult);
+ }
+ 
++// Plugins answer with an info buffer handle; never hand the engine a bad pointer.
++static char *FmInfoResult(cell handle)
++{
++	static char empty[512];
++	char *buffer = static_cast<char *>(FmResolve(handle, FM_H_INFOBUFFER));
++	if (!buffer)
++	{
++		empty[0] = 0;
++		return empty;
++	}
++	return buffer;
++}
++
+ char *GetInfoKeyBuffer(edict_t *e)
+ {
+ 	FM_ENG_HANDLE(FM_GetInfoKeyBuffer, (Engine[FM_GetInfoKeyBuffer].at(i), (cell)ENTINDEX(e)));
+-	RETURN_META_VALUE(mswi(lastFmRes), reinterpret_cast<char *>(mlCellResult));
++	RETURN_META_VALUE(mswi(lastFmRes), FmInfoResult(mlCellResult));
+ }
+ 
+ char *GetInfoKeyBuffer_post(edict_t *e)
+ {
+-	origCellRet = reinterpret_cast<cell>(META_RESULT_ORIG_RET(char *));
++	origCellRet = FmStable(META_RESULT_ORIG_RET(char *), FM_H_INFOBUFFER);
+ 	FM_ENG_HANDLE(FM_GetInfoKeyBuffer, (Engine[FM_GetInfoKeyBuffer].at(i), (cell)ENTINDEX(e)));
+-	RETURN_META_VALUE(MRES_IGNORED, reinterpret_cast<char *>(mlCellResult));
++	RETURN_META_VALUE(MRES_IGNORED, FmInfoResult(mlCellResult));
+ }
+ 
+ void ClientPrintf(edict_t* pEdict, PRINT_TYPE ptype, const char *szMsg)
+@@ -747,21 +760,21 @@ SIMPLE_INT_HOOK_VOID(AllowLagCompensation);
+ void UpdateClientData(const struct edict_s *ent, int sendweapons, struct clientdata_s *cd)
+ {
+ 	g_cd_hook = cd;
+-	FM_ENG_HANDLE(FM_UpdateClientData, (Engine[FM_UpdateClientData].at(i), (cell)ENTINDEX(ent), (cell)sendweapons, (cell)cd));
++	FM_ENG_HANDLE(FM_UpdateClientData, (Engine[FM_UpdateClientData].at(i), (cell)ENTINDEX(ent), (cell)sendweapons, FmLend(cd, FM_H_CLIENTDATA)));
+ 	RETURN_META(mswi(lastFmRes));
+ }
+ 
+ void UpdateClientData_post(const struct edict_s *ent, int sendweapons, struct clientdata_s *cd)
+ {
+ 	g_cd_hook = cd;
+-	FM_ENG_HANDLE_POST(FM_UpdateClientData, (EnginePost[FM_UpdateClientData].at(i), (cell)ENTINDEX(ent), (cell)sendweapons, (cell)cd));
++	FM_ENG_HANDLE_POST(FM_UpdateClientData, (EnginePost[FM_UpdateClientData].at(i), (cell)ENTINDEX(ent), (cell)sendweapons, FmLend(cd, FM_H_CLIENTDATA)));
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+ int AddToFullPack(struct entity_state_s *state, int e, edict_t *ent, edict_t *host, int hostflags, int player, unsigned char *pSet)
+ {
+ 	g_es_hook = state;
+-	FM_ENG_HANDLE(FM_AddToFullPack, (Engine[FM_AddToFullPack].at(i), (cell)state, (cell)e, (cell)ENTINDEX(ent), (cell)ENTINDEX(host), (cell)hostflags, (cell)player, (cell)pSet));
++	FM_ENG_HANDLE(FM_AddToFullPack, (Engine[FM_AddToFullPack].at(i), FmLend(state, FM_H_ENTITYSTATE), (cell)e, (cell)ENTINDEX(ent), (cell)ENTINDEX(host), (cell)hostflags, (cell)player, FmLend(pSet, FM_H_PSET)));
+ 	RETURN_META_VALUE(mswi(lastFmRes), (int)mlCellResult);
+ }
+ 
+@@ -769,21 +782,21 @@ int AddToFullPack_post(struct entity_state_s *state, int e, edict_t *ent, edict_
+ {
+ 	g_es_hook = state;
+ 	origCellRet = META_RESULT_ORIG_RET(int);
+-	FM_ENG_HANDLE_POST(FM_AddToFullPack, (EnginePost[FM_AddToFullPack].at(i), (cell)state, (cell)e, (cell)ENTINDEX(ent), (cell)ENTINDEX(host), (cell)hostflags, (cell)player, (cell)pSet));
++	FM_ENG_HANDLE_POST(FM_AddToFullPack, (EnginePost[FM_AddToFullPack].at(i), FmLend(state, FM_H_ENTITYSTATE), (cell)e, (cell)ENTINDEX(ent), (cell)ENTINDEX(host), (cell)hostflags, (cell)player, FmLend(pSet, FM_H_PSET)));
+ 	RETURN_META_VALUE(MRES_IGNORED, (int)mlCellResult);
+ }
+ 
+ void CmdStart(const edict_t *player, const struct usercmd_s *cmd, unsigned int random_seed)
+ {
+ 	g_uc_hook = const_cast<usercmd_t *>(cmd);
+-	FM_ENG_HANDLE(FM_CmdStart, (Engine[FM_CmdStart].at(i), (cell)ENTINDEX(player), (cell)cmd, (cell)random_seed));
++	FM_ENG_HANDLE(FM_CmdStart, (Engine[FM_CmdStart].at(i), (cell)ENTINDEX(player), FmLend(cmd, FM_H_USERCMD), (cell)random_seed));
+ 	RETURN_META(mswi(lastFmRes));
+ }
+ 
+ void CmdStart_post(const edict_t *player, const struct usercmd_s *cmd, unsigned int random_seed)
+ {
+ 	g_uc_hook = const_cast<usercmd_t *>(cmd);
+-	FM_ENG_HANDLE_POST(FM_CmdStart, (EnginePost[FM_CmdStart].at(i), (cell)ENTINDEX(player), (cell)cmd, (cell)random_seed));
++	FM_ENG_HANDLE_POST(FM_CmdStart, (EnginePost[FM_CmdStart].at(i), (cell)ENTINDEX(player), FmLend(cmd, FM_H_USERCMD), (cell)random_seed));
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+@@ -792,7 +805,7 @@ void CreateBaseline(int player, int eindex, struct entity_state_s *baseline, str
+ 	g_es_hook = baseline;
+ 	PREPARE_VECTOR(player_mins);
+ 	PREPARE_VECTOR(player_maxs);
+-	FM_ENG_HANDLE(FM_CreateBaseline, (Engine[FM_CreateBaseline].at(i), (cell)player, (cell)eindex, (cell)baseline, (cell)ENTINDEX(entity), (cell)playermodelindex, p_player_mins, p_player_maxs));
++	FM_ENG_HANDLE(FM_CreateBaseline, (Engine[FM_CreateBaseline].at(i), (cell)player, (cell)eindex, FmLend(baseline, FM_H_ENTITYSTATE), (cell)ENTINDEX(entity), (cell)playermodelindex, p_player_mins, p_player_maxs));
+ 	RETURN_META(mswi(lastFmRes));
+ }
+ 
+@@ -801,7 +814,7 @@ void CreateBaseline_post(int player, int eindex, struct entity_state_s *baseline
+ 	g_es_hook = baseline;
+ 	PREPARE_VECTOR(player_mins);
+ 	PREPARE_VECTOR(player_maxs);
+-	FM_ENG_HANDLE_POST(FM_CreateBaseline, (EnginePost[FM_CreateBaseline].at(i), (cell)player, (cell)eindex, (cell)baseline, (cell)ENTINDEX(entity), (cell)playermodelindex, p_player_mins, p_player_maxs));
++	FM_ENG_HANDLE_POST(FM_CreateBaseline, (EnginePost[FM_CreateBaseline].at(i), (cell)player, (cell)eindex, FmLend(baseline, FM_H_ENTITYSTATE), (cell)ENTINDEX(entity), (cell)playermodelindex, p_player_mins, p_player_maxs));
+ 	RETURN_META(MRES_IGNORED);
+ }
+ 
+diff --git a/modules/fakemeta/forwardmacros.h b/modules/fakemeta/forwardmacros.h
+index 60fc2fe..1a2528c 100644
+--- a/modules/fakemeta/forwardmacros.h
++++ b/modules/fakemeta/forwardmacros.h
+@@ -226,12 +226,12 @@
+ 		RETURN_META_VALUE(MRES_IGNORED, (char)mlCellResult); \
+ 	}
+ #define SIMPLE_CHAR_HOOK_CONSTSTRING(call) \
+-        char call (const char *s) \
++        char call (char *s) \
+         { \
+                 FM_ENG_HANDLE(FM_##call, (Engine[FM_##call].at(i), s)); \
+                 RETURN_META_VALUE(mswi(lastFmRes), (char)mlCellResult); \
+         } \
+-        char call##_post (const char *s) \
++        char call##_post (char *s) \
+         { \
+                 origCellRet = META_RESULT_ORIG_RET(char); \
+                 FM_ENG_HANDLE_POST(FM_##call, (EnginePost[FM_##call].at(i), s)); \
+@@ -373,6 +373,18 @@
+ 	RETURN_META(MRES_IGNORED); \
+ 	}
+ 
++#define SIMPLE_VOID_HOOK_EDICT_FLOAT(call) \
++	void call (edict_t *ent, float blah) \
++	{ \
++		FM_ENG_HANDLE(FM_##call, (Engine[FM_##call].at(i),  (cell)ENTINDEX((edict_t*)ent), blah)); \
++		RETURN_META(mswi(lastFmRes)); \
++	} \
++	void call##_post (edict_t *ent, float blah) \
++	{ \
++		FM_ENG_HANDLE_POST(FM_##call, (EnginePost[FM_##call].at(i),  (cell)ENTINDEX((edict_t*)ent), blah)); \
++		RETURN_META(MRES_IGNORED); \
++	}
++
+ #define SIMPLE_VOID_HOOK_CONSTEDICT_FLOAT(call) \
+ 	void call (const edict_t *ent, float blah) \
+ 	{ \
+diff --git a/modules/fakemeta/glb.cpp b/modules/fakemeta/glb.cpp
+index d03c13e..491f7fd 100644
+--- a/modules/fakemeta/glb.cpp
++++ b/modules/fakemeta/glb.cpp
+@@ -28,8 +28,8 @@ void initialize_glb_offsets()
+ 	g_glob_offset_table[gl_time] = offsetof(globalvars_t, time);
+ 	DO_OFFSET_GLB(frametime);
+ 	DO_OFFSET_GLB(force_retouch);
+-	DO_OFFSET_GLB(deathmatch);
+-	DO_OFFSET_GLB(coop);
++	g_glob_offset_table[deathmatch] = offsetof(globalvars_t, deathmatch_);
++	g_glob_offset_table[coop] = offsetof(globalvars_t, coop_);
+ 	DO_OFFSET_GLB(teamplay);
+ 	DO_OFFSET_GLB(serverflags);
+ 	DO_OFFSET_GLB(found_secrets);
+diff --git a/modules/fakemeta/misc.cpp b/modules/fakemeta/misc.cpp
+index 4a3f5a5..f08b4d1 100644
+--- a/modules/fakemeta/misc.cpp
++++ b/modules/fakemeta/misc.cpp
+@@ -16,7 +16,9 @@
+ 
+ static cell AMX_NATIVE_CALL copy_infokey_buffer(AMX *amx, cell *params)
+ {
+-	char *infobuffer = reinterpret_cast<char *>(params[1]);
++	char *infobuffer = nullptr;
++	if (params[1] && !(infobuffer = FmInfoBuffer(amx, params[1])))
++		return 0;
+ 
+ 	return MF_SetAmxString(amx, params[2], infobuffer ? infobuffer : "", params[3]);
+ }
+diff --git a/modules/fakemeta/pdata.cpp b/modules/fakemeta/pdata.cpp
+index 870be62..be3b3a6 100644
+--- a/modules/fakemeta/pdata.cpp
++++ b/modules/fakemeta/pdata.cpp
+@@ -12,6 +12,7 @@
+ //
+ 
+ #include "fakemeta_amxx.h"
++#include "fm_pdata.h"
+ 
+ #if defined PAWN_CELL_SIZE
+ # if PAWN_CELL_SIZE == 16
+@@ -58,7 +59,7 @@ static cell AMX_NATIVE_CALL set_pdata_int(AMX *amx, cell *params)
+ 		iOffset += params[5];
+ #endif
+ 	int iValue=params[3];
+-	set_pdata<int>(TypeConversion.id_to_edict(index), iOffset * 4, iValue); // *4 because macro is char-based, while native is int-based
++	FmWrite<int>(amx, index, iOffset * 4, iValue); // *4 because macro is char-based, while native is int-based
+ 	return 1;
+ }
+ 
+@@ -80,7 +81,7 @@ static cell AMX_NATIVE_CALL get_pdata_int(AMX *amx, cell *params)
+ 		iOffset += params[4];
+ #endif
+ 
+-	return get_pdata<int>(TypeConversion.id_to_edict(index), iOffset * 4); // *4 because macro is char-based, while native is int-based
++	return FmRead<int>(amx, index, iOffset * 4); // *4 because macro is char-based, while native is int-based
+ }
+ 
+ // Float
+@@ -103,7 +104,7 @@ static cell AMX_NATIVE_CALL set_pdata_float(AMX *amx, cell *params)
+ #endif
+ 
+ 	float fValue=amx_ctof(params[3]);
+-	set_pdata<float>(TypeConversion.id_to_edict(index), iOffset * 4, fValue); // *4 because macro is char-based, while native is int-based
++	FmWrite<float>(amx, index, iOffset * 4, fValue); // *4 because macro is char-based, while native is int-based
+ 	return 1;
+ }
+ static cell AMX_NATIVE_CALL get_pdata_float(AMX *amx, cell *params)
+@@ -124,7 +125,7 @@ static cell AMX_NATIVE_CALL get_pdata_float(AMX *amx, cell *params)
+ 		iOffset += params[4];
+ #endif
+ 
+-	return amx_ftoc(get_pdata<float>(TypeConversion.id_to_edict(index), iOffset * 4)); // *4 because macro is char-based, while native is int-based
++	return amx_ftoc(FmRead<float>(amx, index, iOffset * 4)); // *4 because macro is char-based, while native is int-based
+ }
+ 
+ static cell AMX_NATIVE_CALL get_pdata_string(AMX *amx, cell *params)
+@@ -146,18 +147,13 @@ static cell AMX_NATIVE_CALL get_pdata_string(AMX *amx, cell *params)
+ #endif
+ 	edict_t *pEdict = TypeConversion.id_to_edict(index);
+ 
+-	char *szData;
+-	if (params[5])
+-	{
+-		szData = get_pdata<char*>(pEdict, iOffset);
+-	} else {
+-		szData = get_pdata_direct<char*>(pEdict, iOffset);
+-	}
+-
+-	if (IsBadReadPtr(szData, 1))
+-	{
++	FmField field;
++	const Cs16PdataKind kind = params[5] ? CS16_PD_CHARPTR : CS16_PD_CHARS;
++	if (!FmExpect(amx, index, iOffset, field, kind, kind))
++		return 0;
++	const char *szData = params[5] ? *reinterpret_cast<char **>(field.address) : field.address;
++	if (!szData)
+ 		return 0;
+-	}
+ 
+ 	MF_SetAmxString(amx, params[3], szData, params[4]);
+ 
+@@ -189,11 +185,16 @@ static cell AMX_NATIVE_CALL set_pdata_string(AMX *amx, cell *params)
+ 	char *data = MF_GetAmxString(amx, params[3], 0, &len);
+ 	if (params[4] == -1)
+ 	{
+-		szData = get_pdata_direct<char*>(pEdict, iOffset);
+-		if (IsBadWritePtr(szData, 1))
++		FmField field;
++		if (!FmExpect(amx, index, iOffset, field, CS16_PD_CHARS, CS16_PD_CHARS))
+ 			return 0;
++		strncopy(field.address, data, len + 1 < field.avail ? len + 1 : field.avail);
++		return 1;
+ 	} else {
+-		szData = get_pdata<char*>(pEdict, iOffset);
++		FmField field;
++		if (!FmExpect(amx, index, iOffset, field, CS16_PD_CHARPTR, CS16_PD_CHARPTR))
++			return 0;
++		szData = *reinterpret_cast<char **>(field.address);
+ 		if (IsBadWritePtr(szData, 1))
+ 			return 0;
+ 
+@@ -208,7 +209,7 @@ static cell AMX_NATIVE_CALL set_pdata_string(AMX *amx, cell *params)
+ 				delete[] szData;
+ 				szData = new char[len + 1];
+ 			}
+-			set_pdata<char*>(pEdict, iOffset, szData);
++			*reinterpret_cast<char **>(field.address) = szData;
+ 		}
+ 	}
+ 
+@@ -235,7 +236,7 @@ static cell AMX_NATIVE_CALL get_pdata_ent(AMX *amx, cell *params)
+ 		iOffset += params[4];
+ #endif
+ 
+-	edict_t *pEdict = get_pdata<edict_t*>(TypeConversion.id_to_edict(index), iOffset);
++	edict_t *pEdict = FmReadEdict(amx, index, iOffset, false);
+ 
+ 	if (pEdict == NULL)
+ 	{
+@@ -279,7 +280,7 @@ static cell AMX_NATIVE_CALL set_pdata_ent(AMX *amx, cell *params)
+ 		offset += params[5];
+ #endif
+ 
+-	set_pdata<edict_t*>(TypeConversion.id_to_edict(index), offset, TypeConversion.id_to_edict(entity));
++	FmWriteEdict(amx, index, offset, TypeConversion.id_to_edict(entity), false);
+ 
+ 	return 1;
+ }
+@@ -302,7 +303,7 @@ static cell AMX_NATIVE_CALL get_pdata_bool(AMX *amx, cell *params)
+ 		offset += params[4];
+ #endif
+ 
+-	return get_pdata<bool>(TypeConversion.id_to_edict(index), offset) ? TRUE : FALSE;
++	return FmRead<bool>(amx, index, offset) ? TRUE : FALSE;
+ }
+ 
+ static cell AMX_NATIVE_CALL set_pdata_bool(AMX *amx, cell *params)
+@@ -325,7 +326,7 @@ static cell AMX_NATIVE_CALL set_pdata_bool(AMX *amx, cell *params)
+ 		offset += params[5];
+ #endif
+ 
+-	set_pdata<bool>(TypeConversion.id_to_edict(index), offset, value);
++	FmWrite<bool>(amx, index, offset, value);
+ 
+ 	return 1;
+ }
+@@ -348,7 +349,7 @@ static cell AMX_NATIVE_CALL get_pdata_byte(AMX *amx, cell *params)
+ 		offset += params[4];
+ #endif
+ 
+-	return static_cast<cell>(get_pdata<byte>(TypeConversion.id_to_edict(index), offset));
++	return static_cast<cell>(FmRead<byte>(amx, index, offset));
+ }
+ 
+ static cell AMX_NATIVE_CALL set_pdata_byte(AMX *amx, cell *params)
+@@ -371,7 +372,7 @@ static cell AMX_NATIVE_CALL set_pdata_byte(AMX *amx, cell *params)
+ 		offset += params[5];
+ #endif
+ 
+-	set_pdata<byte>(TypeConversion.id_to_edict(index), offset, value);
++	FmWrite<byte>(amx, index, offset, value);
+ 
+ 	return 1;
+ }
+@@ -394,7 +395,7 @@ static cell AMX_NATIVE_CALL get_pdata_short(AMX *amx, cell *params)
+ 		offset += params[4];
+ #endif
+ 
+-	return static_cast<cell>(get_pdata<short>(TypeConversion.id_to_edict(index), offset));
++	return static_cast<cell>(FmRead<short>(amx, index, offset));
+ }
+ 
+ static cell AMX_NATIVE_CALL set_pdata_short(AMX *amx, cell *params)
+@@ -417,7 +418,7 @@ static cell AMX_NATIVE_CALL set_pdata_short(AMX *amx, cell *params)
+ 		offset += params[5];
+ #endif
+ 
+-	set_pdata<short>(TypeConversion.id_to_edict(index), offset, value);
++	FmWrite<short>(amx, index, offset, value);
+ 
+ 	return 1;
+ }
+@@ -442,7 +443,7 @@ static cell AMX_NATIVE_CALL get_pdata_vector(AMX *amx, cell *params)
+ 
+ 	cell *cpvec = MF_GetAmxAddr(amx, params[3]);
+ 
+-	Vector vec = get_pdata<Vector>(TypeConversion.id_to_edict(index), offset);
++	Vector vec = FmRead<Vector>(amx, index, offset);
+ 
+ 	cpvec[0] = amx_ftoc(vec.x);
+ 	cpvec[1] = amx_ftoc(vec.y);
+@@ -473,7 +474,7 @@ static cell AMX_NATIVE_CALL set_pdata_vector(AMX *amx, cell *params)
+ 
+ 	Vector vec(amx_ctof(pcvec[0]), amx_ctof(pcvec[1]), amx_ctof(pcvec[2]));
+ 
+-	set_pdata<Vector>(TypeConversion.id_to_edict(index), offset, vec);
++	FmWrite<Vector>(amx, index, offset, vec);
+ 
+ 	return 1;
+ }
+@@ -496,7 +497,7 @@ static cell AMX_NATIVE_CALL get_pdata_ehandle(AMX *amx, cell *params)
+ 		offset += params[4];
+ #endif
+ 
+-	edict_t *pEdict = get_pdata<edict_t*>(TypeConversion.id_to_edict(index), offset);
++	edict_t *pEdict = FmReadEdict(amx, index, offset, true);
+ 
+ 	if (pEdict == NULL)
+ 	{
+@@ -516,12 +517,6 @@ static cell AMX_NATIVE_CALL get_pdata_ehandle(AMX *amx, cell *params)
+ 		return -1;
+ 	}
+ 
+-	int serialnumber = get_pdata<int>(TypeConversion.id_to_edict(index), offset + 4);
+-
+-	if (pEdict->serialnumber != serialnumber)
+-	{
+-		return 0;
+-	}
+ 
+ 	return ent;
+ }
+@@ -549,12 +544,7 @@ static cell AMX_NATIVE_CALL set_pdata_ehandle(AMX *amx, cell *params)
+ 
+ 	edict_t *pEntity = TypeConversion.id_to_edict(entity);
+ 
+-	set_pdata<edict_t*>(TypeConversion.id_to_edict(index), offset, pEntity);
+-
+-	if (pEntity)
+-	{
+-		set_pdata<int>(TypeConversion.id_to_edict(index), offset +  4, pEntity->serialnumber);
+-	}
++	FmWriteEdict(amx, index, offset, pEntity, true);
+ 
+ 	return 1;
+ }
+diff --git a/modules/fakemeta/pdata_shared.h b/modules/fakemeta/pdata_shared.h
+index b1b7d68..a149488 100644
+--- a/modules/fakemeta/pdata_shared.h
++++ b/modules/fakemeta/pdata_shared.h
+@@ -9,6 +9,7 @@
+ #ifndef _PDATA_SHARED_H_
+ #define _PDATA_SHARED_H_
+ 
++#include "pdata_map.h"
+ #include <amxxmodule.h>
+ #include <IGameConfigs.h>
+ #include <HLTypeConversion.h>
+@@ -16,6 +17,38 @@
+ 
+ extern HLTypeConversion TypeConversion;
+ 
++// Android: gamedata offsets describe the PC layout, so take the offset of this
++// build instead. Fields that hold raw addresses do not fit in a Pawn cell.
++static inline bool FmTranslateType(AMX *amx, const char *className, const char *member, TypeDescription &data)
++{
++	switch (data.fieldType)
++	{
++		case FieldType::FIELD_CLASS:
++		case FieldType::FIELD_STRUCTURE:
++		case FieldType::FIELD_POINTER:
++		case FieldType::FIELD_FUNCTION:
++		{
++			MF_LogError(amx, AMX_ERR_NATIVE, "Member \"%s\" holds a memory address, not available on Android", member);
++			return false;
++		}
++		default:
++			break;
++	}
++
++	for (int i = 0; i < cs16_pdata_count; ++i)
++	{
++		const Cs16PdataEntry &entry = cs16_pdata_entries[i];
++		if (!strcmp(entry.classname, className) && !strcmp(entry.member, member))
++		{
++			data.fieldOffset = entry.offset;
++			return true;
++		}
++	}
++
++	MF_LogError(amx, AMX_ERR_NATIVE, "Member \"%s::%s\" is not mapped on Android", className, member);
++	return false;
++}
++
+ enum class BaseFieldType
+ {
+ 	None,
+@@ -61,6 +94,10 @@ enum class BaseFieldType
+ 	{                                                                                      \
+ 			MF_LogError(amx, AMX_ERR_NATIVE, "Member \"%s\" is not an array. Element %d is invalid.", memberName, element); \
+ 			return 0;                                                                      \
++	}                                                                                      \
++	else if (!FmTranslateType(amx, className, memberName, data))                           \
++	{                                                                                      \
++			return 0;                                                                      \
+ 	}
+ 
+ #define CHECK_GAMERULES()                                                                               \
+@@ -88,16 +125,6 @@ public:
+ 			{
+ 				return get_pdata<int32>(pObject, data.fieldOffset, element);
+ 			}
+-			case FieldType::FIELD_CLASS:
+-			case FieldType::FIELD_STRUCTURE:
+-			{
+-				return get_pdata_direct<cell>(pObject, data.fieldOffset);
+-			}
+-			case FieldType::FIELD_POINTER:
+-			case FieldType::FIELD_FUNCTION:
+-			{
+-				return reinterpret_cast<cell>(get_pdata<void*>(pObject, data.fieldOffset, element));
+-			}
+ 			case FieldType::FIELD_SHORT:
+ 			{
+ 				if (data.fieldUnsigned)
+@@ -145,12 +172,6 @@ public:
+ 				set_pdata<int32>(pObject, data.fieldOffset, static_cast<int32>(value), element);
+ 				break;
+ 			}
+-			case FieldType::FIELD_POINTER:
+-			case FieldType::FIELD_FUNCTION:
+-			{
+-				set_pdata<void*>(pObject, data.fieldOffset, reinterpret_cast<void*>(value), element);
+-				break;
+-			}
+ 			case FieldType::FIELD_SHORT:
+ 			{
+ 				if (data.fieldUnsigned)
 diff --git a/modules/fun/fun.cpp b/modules/fun/fun.cpp
 index 2df866a..6904427 100644
 --- a/modules/fun/fun.cpp

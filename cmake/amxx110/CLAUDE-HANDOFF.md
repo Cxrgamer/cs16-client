@@ -3,8 +3,9 @@
 ## Estado al 24/12/2026 (leer primero; lo de abajo es el plan original)
 
 - Fun y nVault: cargan en el teléfono (ARM64). Engine: su prueba pasó completa en el teléfono.
-- CStrike: portado (ver README.md, sección "CStrike module"). Pasa `cstrike-smoke.sma` contra el ReGameDLL real con un motor simulado en x86_64 y compila para ARM64 y ARMv7. **Falta probarlo en el teléfono** (`map cs_office`, sin bots).
-- Pendientes: CSX, Fakemeta y Ham Sandwich, en ese orden de riesgo.
+- CStrike: portado y su prueba pasó en el teléfono (failures=0).
+- Fakemeta: portado (ver README.md, sección "Fakemeta module"). Pasa `fakemeta-smoke.sma` contra el ReGameDLL real con motor simulado y compila para ARM64 y ARMv7. **Falta probarlo en el teléfono.**
+- Pendientes: CSX y Ham Sandwich. Ham debe usar la misma tabla de handles de `fakemeta/fm_handles.h` y la traducción de pdata.
 
 ## Base y restricciones
 

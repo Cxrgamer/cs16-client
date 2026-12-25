@@ -101,9 +101,39 @@ plugins.ini and start an offline server without bots on a hostage map
 (`map cs_office`), so that hostage models are precached. Join a team and run
 `amxx_cstrike_smoke` (it changes your money, weapons and model and respawns
 you), buy armor or a weapon, then run `amxx_cstrike_report`. Every check should
-say PASS; `info` lines only print raw values. So far this passes against the
-real ReGameDLL with a simulated engine on x86_64, and compiles for both ARM
-ABIs; it has not run on a device yet.
+say PASS; `info` lines only print raw values. It passes against the real
+ReGameDLL with a simulated engine on x86_64, compiles for both ARM ABIs and
+passed on an ARM64 device.
+
+## Fakemeta module
+
+Plugins see the same natives and forwards, with these differences:
+
+* Everything upstream passed to a plugin as a raw address (trace results,
+  `KeyValueData`, entity states, user commands, client data, info buffers,
+  visibility sets) is now a typed 32-bit handle (`fakemeta/fm_handles.h`).
+  Wrong, expired or made-up handles raise a native error. A handle received in
+  a forward is only meant to be used during that forward.
+* `free_tr2` and `free_kvd` only accept what `create_tr2` / `create_kvd` made.
+* `get_pdata_*` / `set_pdata_*` keep taking PC offsets (including the Linux
+  difference). `fakemeta/pdata_map.cpp` translates them to the fields of the
+  ReGameDLL in the same APK; unknown offsets, or a number read of a pointer
+  field, raise an error. Accesses never go past the field.
+* `get_ent_data*` / `get_gamerules_*` are translated the same way by class and
+  member name. Members that hold raw addresses (pointer, function, structure,
+  class) are not available.
+* `find_ent_data_info` and `find_gamerules_info` still return the PC offset,
+  which is what `get_pdata_*` expects.
+* The pdata table is generated: after moving the ReGameDLL or AMXX pins, run
+  `fakemeta/gen_pdata_map.py` again (950 of 955 gamedata fields exist today).
+* Handles given by other modules (for example Ham Sandwich trace results) are
+  not shared yet; porting Ham has to use the same table.
+
+To test it, compile `fakemeta-smoke.sma`, add `fakemeta-smoke.amxx` to
+plugins.ini, join a team and run `amxx_fm_smoke` (it gives you an AK-47), fire
+a few shots and run `amxx_fm_report`. It passes against the real ReGameDLL with
+a simulated engine and compiles for both ARM ABIs; it has not run on a device
+yet.
 
 ## Port design
 
@@ -131,11 +161,12 @@ Cxrgamer/nexora (6d55dc2) uses a separate 64-bit-cell ARM64 branch;
 this stage instead retains conventional 32-bit Pawn bytecode. Its
 API-24 NDK build and APK patching method are not reused.
 
-Fun, Engine, CStrike and nVault are built against the matched headers with 32-bit cells,
+Fun, Engine, Fakemeta, CStrike and nVault are built against the matched headers with 32-bit cells,
 packaged per ABI, and resolved through an explicit allowlist. Fun and nVault
-were confirmed loading on an ARM64 device and Engine passed its smoke test there;
-CStrike has not run on a device yet. See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
-Next: CSX and Fakemeta require pointer-width/edict/private-data verification.
+were confirmed loading on an ARM64 device, and Engine and CStrike passed their
+smoke tests there; Fakemeta has not run on a device yet. See
+[CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
+Next: CSX requires pointer-width/edict/private-data verification.
 Ham Sandwich needs ARM-safe virtual-call trampolines and per-ABI
 gamedata/vtable verification; ReAPI requires ReGameDLL API checks,
 not assumptions about ReHLDS. SQLite/Regex/Sockets/GeoIP need their own
