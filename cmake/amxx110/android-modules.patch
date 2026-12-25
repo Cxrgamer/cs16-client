@@ -1134,7 +1134,7 @@ index e6d2821..7c7ac5d 100644
  	ShutdownHacks();
  }
 diff --git a/modules/cstrike/cstrike/CstrikeNatives.cpp b/modules/cstrike/cstrike/CstrikeNatives.cpp
-index 4931993..6097574 100644
+index 4931993..3021c09 100644
 --- a/modules/cstrike/cstrike/CstrikeNatives.cpp
 +++ b/modules/cstrike/cstrike/CstrikeNatives.cpp
 @@ -17,12 +17,10 @@
@@ -1250,7 +1250,17 @@ index 4931993..6097574 100644
  	{
  		MF_LogError(amx, AMX_ERR_NATIVE, "Native cs_set_no_knives() is disabled. Check your amxx logs.");
  		return 0;
-@@ -1530,9 +1505,9 @@ static cell AMX_NATIVE_CALL cs_get_hostage_lastuse(AMX *amx, cell *params)
+@@ -1181,7 +1156,8 @@ static cell AMX_NATIVE_CALL cs_user_spawn(AMX *amx, cell *params)
+ 	pPlayer->v.deadflag = DEAD_RESPAWNABLE;
+ 	MDLL_Think(pPlayer);
+ 
+-	if (MF_IsPlayerBot(index) && pPlayer->v.deadflag == DEAD_RESPAWNABLE)
++	// Android: also covers real players the think did not respawn.
++	if (pPlayer->v.deadflag == DEAD_RESPAWNABLE)
+ 	{
+ 		MDLL_Spawn(pPlayer);
+ 	}
+@@ -1530,9 +1506,9 @@ static cell AMX_NATIVE_CALL cs_get_hostage_lastuse(AMX *amx, cell *params)
  	if (pImprov) // Specific to CZ
  	{
  		GET_OFFSET("CHostageImprov", m_behavior);
@@ -1262,7 +1272,7 @@ index 4931993..6097574 100644
  	}
  
  	return amx_ftoc(get_pdata<float>(pHostage, m_flPathAcquired));
-@@ -1556,9 +1531,9 @@ static cell AMX_NATIVE_CALL cs_set_hostage_lastuse(AMX *amx, cell *params)
+@@ -1556,9 +1532,9 @@ static cell AMX_NATIVE_CALL cs_set_hostage_lastuse(AMX *amx, cell *params)
  	if (pImprov) // Specific to CZ
  	{
  		GET_OFFSET("CHostageImprov", m_behavior);
@@ -1274,7 +1284,7 @@ index 4931993..6097574 100644
  
  	}
  	set_pdata<float>(pHostage, m_flPathAcquired, amx_ctof(params[2]));
-@@ -1894,7 +1869,7 @@ static cell AMX_NATIVE_CALL cs_get_translated_item_alias(AMX* amx, cell* params)
+@@ -1894,7 +1870,7 @@ static cell AMX_NATIVE_CALL cs_get_translated_item_alias(AMX* amx, cell* params)
  // native cs_get_weapon_info(weapon_id, CsWeaponInfo:type);
  static cell AMX_NATIVE_CALL cs_get_weapon_info(AMX* amx, cell* params)
  {
@@ -1283,7 +1293,7 @@ index 4931993..6097574 100644
  	{
  		MF_LogError(amx, AMX_ERR_NATIVE, "Native cs_get_weapon_info() is disabled. Check your amxx logs.");
  		return 0;
-@@ -1905,7 +1880,7 @@ static cell AMX_NATIVE_CALL cs_get_weapon_info(AMX* amx, cell* params)
+@@ -1905,7 +1881,7 @@ static cell AMX_NATIVE_CALL cs_get_weapon_info(AMX* amx, cell* params)
  
  	WeaponInfoStruct *info; 
  
