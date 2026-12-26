@@ -24,16 +24,16 @@ base="$tmp/build/metamod-r/ported/metamod"
 inc=(-I"$base/include/engine" -I"$base/include/common" -I"$base/include/dlls"
      -I"$base/include/pm_shared" -I"$base/include/public" -I"$base/include/game_shared" -I"$base/src")
 mkdir -p "$tmp/libs" "$tmp/cstrike/addons/amxmodx/configs"
-printf "fun\nengine\nfakemeta\ncstrike\nnvault\n" > "$tmp/cstrike/addons/amxmodx/configs/modules.ini"
+printf "fun\nengine\nfakemeta\ncstrike\nhamsandwich\nnvault\n" > "$tmp/cstrike/addons/amxmodx/configs/modules.ini"
 g++ -std=gnu++17 -D_LINUX -DCS16_TEST_GAME -fPIC -shared "${inc[@]}" \
     "$root/cmake/metamod-r/host-smoke.cpp" -o "$tmp/libs/libcs_amd64.so"
 g++ -std=gnu++17 -D_LINUX "${inc[@]}" "$root/cmake/amxx110/attach-smoke.cpp" -ldl -o "$tmp/attach"
 cp "$tmp/build/amxx110/amxmodx_amd64.so" "$tmp/libs/libamxmodx_amd64.so"
-for module in fun engine fakemeta cstrike nvault; do
+for module in fun engine fakemeta cstrike hamsandwich nvault; do
     cp "$tmp/build/amxx110/amxx_${module}_amd64.so" "$tmp/libs/libamxx_${module}_amd64.so"
 done
 (cd "$tmp" && ./attach "$tmp/build/metamod-r/metamod_amd64.so" "$tmp/libs") | tee "$tmp/attach.log"
-grep -E '5 modules, 5 correct' "$tmp/attach.log"
+grep -E '6 modules, 6 correct' "$tmp/attach.log"
 test -f "$tmp/cstrike/addons/amxmodx/configs/plugins.ini"
 test -f "$tmp/cstrike/addons/amxmodx/configs/modules.ini"
 echo "PASS: configuration layout created"

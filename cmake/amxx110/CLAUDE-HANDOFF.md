@@ -1,11 +1,12 @@
 # Continuación de AMXX 1.10 en CS16 Android — 23/12/2026
 
-## Estado al 24/12/2026 (leer primero; lo de abajo es el plan original)
+## Estado al 26/12/2026 (leer primero; lo de abajo es el plan original)
 
 - Fun y nVault: cargan en el teléfono (ARM64). Engine: su prueba pasó completa en el teléfono.
 - CStrike: portado y su prueba pasó en el teléfono (failures=0).
-- Fakemeta: portado (ver README.md, sección "Fakemeta module"). Pasa `fakemeta-smoke.sma` contra el ReGameDLL real con motor simulado y compila para ARM64 y ARMv7. **Falta probarlo en el teléfono.**
-- Pendientes: CSX y Ham Sandwich. Ham debe usar la misma tabla de handles de `fakemeta/fm_handles.h` y la traducción de pdata.
+- Fakemeta: portado y sus pruebas pasaron en el teléfono (failures=0).
+- Ham Sandwich: portado (ver README.md, sección "Ham Sandwich module"). `ham-smoke.sma` pasa contra el ReGameDLL real con motor simulado y compila para ARM64 y ARMv7. **Falta probarlo en el teléfono.** Los hooks de bots CZ (specialbot) no se probaron.
+- Pendiente: CSX (solo si el usuario lo aprueba).
 
 ## Base y restricciones
 

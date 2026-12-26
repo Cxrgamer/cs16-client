@@ -126,14 +126,43 @@ Plugins see the same natives and forwards, with these differences:
   which is what `get_pdata_*` expects.
 * The pdata table is generated: after moving the ReGameDLL or AMXX pins, run
   `fakemeta/gen_pdata_map.py` again (950 of 955 gamedata fields exist today).
-* Handles given by other modules (for example Ham Sandwich trace results) are
-  not shared yet; porting Ham has to use the same table.
+* Ham Sandwich takes its trace and `KeyValueData` handles from the same table
+  (`fakemeta/fm_share.h`), so `get_tr2` / `get_kvd` work inside Ham hooks.
 
 To test it, compile `fakemeta-smoke.sma`, add `fakemeta-smoke.amxx` to
 plugins.ini, join a team and run `amxx_fm_smoke` (it gives you an AK-47), fire
 a few shots and run `amxx_fm_report`. It passes against the real ReGameDLL with
-a simulated engine and compiles for both ARM ABIs; it has not run on a device
-yet.
+a simulated engine, compiles for both ARM ABIs and passed on an ARM64 device.
+
+## Ham Sandwich module
+
+Upstream writes x86 code at run time for every hook. Here (`hamsandwich/`)
+each function has an ordinary C++ thunk, built with the ReGameDLL headers and
+flags, and that thunk is written into the class's vtable slot. Slots and
+signatures therefore always match the game library in the same APK; no
+gamedata file is read. The 118 functions of AMXX's cstrike gamedata that are
+virtual here land on the same slots as its Linux values.
+
+Plugins see the same natives, with these differences:
+
+* `Ham_StartSneaking` / `Ham_StopSneaking` are not available (not virtual in
+  ReGameDLL), and functions of other mods report "not configured".
+* A function is only accepted on the classes that have it (player, monster or
+  weapon functions), instead of hooking an unrelated vtable slot.
+* Hook and ItemInfo handles are numbers, not addresses. Trace and
+  `KeyValueData` handles are Fakemeta's when it is loaded.
+* `get_pdata_cbase` / `set_pdata_cbase` take PC offsets and are translated
+  like Fakemeta's pdata natives.
+* `GetHamReturnEntity` returns the entity (upstream returned garbage) and
+  `SetHamParamTraceResult` replaces the trace (upstream corrupted it).
+* As on PC, the last forward that runs (post ones included) decides whether a
+  value set with `SetHamReturn*` is used.
+
+To test it, compile `ham-smoke.sma`, add `ham-smoke.amxx` to plugins.ini, join
+a team and run `amxx_ham_smoke`, attack with the knife and run
+`amxx_ham_report` (it kills you). It passes against the real ReGameDLL with a
+simulated engine and compiles for both ARM ABIs; it has not run on a device
+yet. Hooks for the game's own CZ bots (`specialbot`) are untested.
 
 ## Port design
 
@@ -161,16 +190,14 @@ Cxrgamer/nexora (6d55dc2) uses a separate 64-bit-cell ARM64 branch;
 this stage instead retains conventional 32-bit Pawn bytecode. Its
 API-24 NDK build and APK patching method are not reused.
 
-Fun, Engine, Fakemeta, CStrike and nVault are built against the matched headers with 32-bit cells,
-packaged per ABI, and resolved through an explicit allowlist. Fun and nVault
-were confirmed loading on an ARM64 device, and Engine and CStrike passed their
-smoke tests there; Fakemeta has not run on a device yet. See
-[CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
-Next: CSX requires pointer-width/edict/private-data verification.
-Ham Sandwich needs ARM-safe virtual-call trampolines and per-ABI
-gamedata/vtable verification; ReAPI requires ReGameDLL API checks,
-not assumptions about ReHLDS. SQLite/Regex/Sockets/GeoIP need their own
-API-level and dependency tests.
+Fun, Engine, Fakemeta, CStrike, Ham Sandwich and nVault are built against the
+matched headers with 32-bit cells, packaged per ABI, and resolved through an
+explicit allowlist. Fun and nVault were confirmed loading on an ARM64 device,
+and Engine, CStrike and Fakemeta passed their smoke tests there; Ham Sandwich
+has not run on a device yet. See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
+Next: CSX requires pointer-width/edict/private-data verification; ReAPI
+requires ReGameDLL API checks, not assumptions about ReHLDS.
+SQLite/Regex/Sockets/GeoIP need their own API-level and dependency tests.
 
 YaPB's normal `-dll @yapb` route remains unchanged. Its optional
 AMXX module is restricted to desktop i386 by YaPB's CMake; it is not
@@ -194,8 +221,8 @@ using their respective `verify-android.py` scripts. Run:
 The VM test executes actual upstream patched interpreter bytecode on
 x86_64 with a 32-bit cell, including native registration/reregistration,
 relative branch/call/return. The Metamod test uses a dummy startup
-plugin; the attach test uses the actual AMXX core, Fun, Engine, CStrike and nVault and a
-simulated engine (asserts 4 modules, 4 correct).
+plugin; the attach test uses the actual AMXX core and its six modules and a
+simulated engine (asserts 6 modules, 6 correct).
 It intentionally does not exercise real Android runtime or map lifecycle.
 
 Device acceptance is still required: stage-1 map change on both ABIs;

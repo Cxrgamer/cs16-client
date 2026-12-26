@@ -328,7 +328,8 @@ Hook *GetHook(const HamFunction &function, void **vtable, const char *classname)
 
 /* -------------------------------------------------------------- specialbot */
 
-// CZ bots are another C++ class, known once the first one says it is a bot.
+// The game's own bots are another C++ class, known once one says it is a bot.
+// (YaPB bots are plain players, already covered by the "player" hook.)
 struct BotRequest
 {
 	int id;
@@ -336,8 +337,8 @@ struct BotRequest
 	int forward;
 };
 
-void **g_botVtable;
-std::vector<BotRequest> g_botRequests;
+std::vector<void **> g_botVtables;     // one per bot class seen
+std::vector<BotRequest> g_botRequests; // also applied to classes seen later
 
 void Attach(Hook &hook, int forward, bool post)
 {
@@ -350,15 +351,15 @@ void Attach(Hook &hook, int forward, bool post)
 	list.push_back(forward);
 }
 
-void AttachBot(const BotRequest &request)
+void AttachBot(const BotRequest &request, void **vtable)
 {
-	if (Hook *hook = GetHook(*g_functions[request.id], g_botVtable, "player"))
+	if (Hook *hook = GetHook(*g_functions[request.id], vtable, "player"))
 		Attach(*hook, request.forward, request.post);
 }
 
 void CheckBot(int index, const char *key, const char *value)
 {
-	if (g_botVtable || !key || !value || strcmp(key, "*bot") != 0 || strcmp(value, "1") != 0)
+	if (!key || !value || strcmp(key, "*bot") != 0 || strcmp(value, "1") != 0)
 		return;
 
 	edict_t *edict = MF_GetPlayerEdict(index);
@@ -371,10 +372,15 @@ void CheckBot(int index, const char *key, const char *value)
 			return;
 	}
 
-	g_botVtable = *static_cast<void ***>(edict->pvPrivateData);
+	void **vtable = *static_cast<void ***>(edict->pvPrivateData);
+	for (void **seen : g_botVtables)
+	{
+		if (seen == vtable)
+			return;
+	}
+	g_botVtables.push_back(vtable);
 	for (const BotRequest &request : g_botRequests)
-		AttachBot(request);
-	g_botRequests.clear();
+		AttachBot(request, vtable);
 }
 
 void RemoveHooks()
@@ -590,10 +596,9 @@ cell AMX_NATIVE_CALL RegisterHam(AMX *amx, cell *params)
 	if (handle && params[0] / sizeof(cell) >= 5 && params[5] > 0 && classname == "player")
 	{
 		const BotRequest request = { function->id, post, forward };
-		if (g_botVtable)
-			AttachBot(request);
-		else
-			g_botRequests.push_back(request);
+		g_botRequests.push_back(request);
+		for (void **botVtable : g_botVtables)
+			AttachBot(request, botVtable);
 	}
 	return handle;
 }
@@ -1371,6 +1376,9 @@ void OnAmxxAttach()
 void OnAmxxDetach()
 {
 	RemoveHooks();
+	// The game library may be reloaded before this module is used again.
+	g_botVtables.clear();
+	g_slots.clear();
 }
 
 void OnPluginsLoaded()
