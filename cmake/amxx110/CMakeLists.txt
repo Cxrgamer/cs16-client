@@ -16,7 +16,8 @@ file(REMOVE_RECURSE "${port}")
 file(MAKE_DIRECTORY "${port}")
 file(COPY "${upstream}/amxmodx" "${upstream}/public" "${upstream}/third_party" DESTINATION "${port}" PATTERN ".git" EXCLUDE)
 file(COPY "${upstream}/modules/fun" "${upstream}/modules/nvault"
-    "${upstream}/modules/engine" "${upstream}/modules/cstrike" "${upstream}/modules/fakemeta" DESTINATION "${port}/modules")
+    "${upstream}/modules/engine" "${upstream}/modules/cstrike" "${upstream}/modules/fakemeta"
+    "${upstream}/modules/hamsandwich" DESTINATION "${port}/modules")
 execute_process(COMMAND "${GIT_EXECUTABLE}" init -q WORKING_DIRECTORY "${port}" RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "Cannot stage AMXX")
@@ -106,5 +107,25 @@ add_amxx_module(fakemeta "${fm}/fakemeta_amxx.cpp" "${fm}/dllfunc.cpp" "${fm}/en
     "${fm}/pdata.cpp" "${fm}/pdata_entities.cpp" "${fm}/pdata_gamerules.cpp" "${fm}/forward.cpp"
     "${fm}/fm_tr.cpp" "${fm}/fm_tr2.cpp" "${fm}/pev.cpp" "${fm}/glb.cpp" "${fm}/misc.cpp"
     "${port}/public/resdk/mod_regamedll_api.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fakemeta/fm_share.cpp"
     $<TARGET_OBJECTS:cs16_pdata>)
 target_include_directories(amxx_fakemeta PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/fakemeta")
+
+# Ham Sandwich: upstream patches vtables with generated x86 trampolines. This port
+# (hamsandwich/) puts typed functions, built against ReGameDLL, in the vtable slots.
+set(ham "${CMAKE_CURRENT_BINARY_DIR}/ham")
+file(COPY "${upstream}/modules/hamsandwich/ham_const.h" DESTINATION "${ham}")
+# Function names, in enum order, come from the upstream table.
+file(STRINGS "${upstream}/modules/hamsandwich/hook_native.cpp" ham_lines REGEX "{ V(_REMOVED)?\\(")
+set(ham_names "")
+foreach(line IN LISTS ham_lines)
+    string(REGEX REPLACE "^.*{ V(_REMOVED)?\\([ \t]*\"([^\"]*)\".*$" "\\2" ham_name "${line}")
+    string(APPEND ham_names "\"${ham_name}\",\n")
+endforeach()
+file(WRITE "${ham}/ham_names.inc" "${ham_names}")
+add_game_offsets(cs16_ham hamsandwich ham_game.cpp)
+target_include_directories(cs16_ham PRIVATE "${ham}")
+add_amxx_module(hamsandwich "${CMAKE_CURRENT_SOURCE_DIR}/hamsandwich/ham_module.cpp"
+    $<TARGET_OBJECTS:cs16_ham> $<TARGET_OBJECTS:cs16_pdata>)
+target_include_directories(amxx_hamsandwich PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/hamsandwich"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fakemeta" "${ham}")

@@ -34,7 +34,7 @@ index c670ecc..74988cf 100755
  
  //this ugly function is ultimately something like O(n^4).
 diff --git a/amxmodx/meta_api.cpp b/amxmodx/meta_api.cpp
-index cec5920..ecd85df 100755
+index cec5920..97d365a 100755
 --- a/amxmodx/meta_api.cpp
 +++ b/amxmodx/meta_api.cpp
 @@ -1656,7 +1656,7 @@ static void CS16_InitLayout()
@@ -42,15 +42,15 @@ index cec5920..ecd85df 100755
      const Entry files[] = {
          {"addons/amxmodx/configs/plugins.ini", "; Experimental AMXX 1.10: add trusted .amxx plugins here.\n"},
 -        {"addons/amxmodx/configs/modules.ini", "; Native modules disabled during core validation.\n"},
-+        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, fakemeta, cstrike, nvault (autoload or uncomment).\n;fun\n;engine\n;fakemeta\n;cstrike\n;nvault\n"},
++        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, fakemeta, cstrike, hamsandwich, nvault (autoload or uncomment).\n;fun\n;engine\n;fakemeta\n;cstrike\n;hamsandwich\n;nvault\n"},
          {"addons/amxmodx/configs/core.ini", "; AMXX defaults\n"},
          {"addons/amxmodx/configs/amxx.cfg", "// Experimental AMXX 1.10 core\n"}
      };
 diff --git a/amxmodx/modules.cpp b/amxmodx/modules.cpp
-index 940052b..3093d8a 100755
+index 940052b..1782ae9 100755
 --- a/amxmodx/modules.cpp
 +++ b/amxmodx/modules.cpp
-@@ -821,26 +821,22 @@ bool ConvertModuleName(const char *pathString, char *path)
+@@ -821,26 +821,23 @@ bool ConvertModuleName(const char *pathString, char *path)
  
  bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool noFileBail)
  {
@@ -81,6 +81,7 @@ index 940052b..3093d8a 100755
 +    else if (!strcmp(shortname, "engine")) name = "engine";
 +    else if (!strcmp(shortname, "cstrike")) name = "cstrike";
 +    else if (!strcmp(shortname, "fakemeta")) name = "fakemeta";
++    else if (!strcmp(shortname, "hamsandwich")) name = "hamsandwich";
 +    if (!name || !simplify) {
 +        if (!noFileBail) report_error(1, "[AMXX] Android native module unavailable: %s", shortname);
 +        return false;
@@ -93,7 +94,7 @@ index 940052b..3093d8a 100755
  
  	if (noFileBail)
  	{
-@@ -912,12 +908,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
+@@ -912,12 +909,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
  
  	if (module->IsMetamod())
  	{
@@ -1968,6 +1969,26 @@ index 4bec622..04b48ad 100644
  	case EngFunc_AlertMessage:			// void )			(ALERT_TYPE atype, char *szFmt, ...);
  		cRet = MF_GetAmxAddr(amx, params[2]);
  		iparam1 = cRet[0];
+diff --git a/modules/fakemeta/fakemeta_amxx.cpp b/modules/fakemeta/fakemeta_amxx.cpp
+index ab8130f..7da7535 100644
+--- a/modules/fakemeta/fakemeta_amxx.cpp
++++ b/modules/fakemeta/fakemeta_amxx.cpp
+@@ -14,6 +14,7 @@
+ #include "fakemeta_amxx.h"
+ #include "sh_stack.h"
+ #include <resdk/mod_regamedll_api.h>
++#include "fm_share.h"
+ 
+ IGameConfig *CommonConfig;
+ IGameConfig *GamerulesConfig;
+@@ -35,6 +36,7 @@ void OnAmxxAttach()
+ {
+ 	initialze_offsets();
+ 	initialize_glb_offsets();
++	FmShareRegister();
+ 
+ 	MF_AddNatives(engfunc_natives);
+ 	MF_AddNatives(dllfunc_natives);
 diff --git a/modules/fakemeta/fakemeta_amxx.h b/modules/fakemeta/fakemeta_amxx.h
 index 6fb0518..01119cc 100644
 --- a/modules/fakemeta/fakemeta_amxx.h
