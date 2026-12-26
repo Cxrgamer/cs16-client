@@ -17,7 +17,7 @@ new cvarhook:g_hook
 new g_global[64]
 new g_disconnected, g_removed
 
-check(bool:ok, const name[])
+check(any:ok, const name[])
 {
 	g_total++
 	if (!ok)

@@ -9,7 +9,7 @@ def verify(readelf, path, klass, machine, suffix):
     stem = path.name.removesuffix(f"_android_{suffix}.so")
     assert path.name == f"{stem}_android_{suffix}.so" and stem in {
         "libamxmodx", "libamxx_cstrike", "libamxx_engine", "libamxx_fakemeta", "libamxx_fun",
-        "libamxx_hamsandwich", "libamxx_nvault"
+        "libamxx_hamsandwich", "libamxx_nvault", "libamxx_csx"
     }, path
     data = subprocess.check_output([readelf, "-h", "-l", "-d", "-n", "--dyn-syms", "--wide", str(path)], text=True)
     assert re.search(r"Class:\s+" + klass + r"\b", data)
@@ -19,7 +19,7 @@ def verify(readelf, path, klass, machine, suffix):
     assert needed <= {"libc.so", "libdl.so", "libm.so", "libz.so"}, needed
     exports = []
     if stem in {"libamxmodx", "libamxx_cstrike", "libamxx_engine", "libamxx_fakemeta", "libamxx_fun",
-                "libamxx_hamsandwich"}:
+                "libamxx_hamsandwich", "libamxx_csx"}:
         exports += ["Meta_Query", "Meta_Attach", "Meta_Detach", "GiveFnptrsToDll"]
     if stem != "libamxmodx":
         exports += ["AMXX_Query", "AMXX_Attach", "AMXX_Detach"]

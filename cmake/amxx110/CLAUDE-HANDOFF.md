@@ -7,7 +7,8 @@
 - Fakemeta: portado y sus pruebas pasaron en el teléfono (failures=0).
 - Ham Sandwich: portado (ver README.md, sección "Ham Sandwich module"). `ham-smoke.sma` pasa contra el ReGameDLL real con motor simulado y compila para ARM64 y ARMv7. Su prueba pasó en el teléfono (failures=0). Los hooks de bots CZ (specialbot) no se probaron.
 - Núcleo: `register_native` estilo 1, `hook_cvar_change`/`bind_pcvar_*` y `client_disconnected`/`client_remove` portados (README.md, "Core features used by most mods"). `core2-smoke.sma` pasa contra el ReGameDLL real; falta probarlo en el teléfono.
-- El usuario pidió terminar el port completo: siguen CSX y después sqlite, regex, sockets, geoip y json.
+- CSX: portado (README.md, "CSX module"). `csx-smoke.sma` pasa contra el ReGameDLL real junto con statsx, miscstats y stats_logging; falta probarlo en el teléfono.
+- El usuario pidió terminar el port completo: siguen sqlite, regex, sockets, geoip y json.
 
 ## Base y restricciones
 

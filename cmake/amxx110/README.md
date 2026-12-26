@@ -28,7 +28,7 @@ Then create a local server (e.g. `map de_dust2`), and run:
     amxx plugins
 
 Expect AMX Mod X 1.10.0-android-stage2 under Metamod-FWGS 5:13. Native
-modules Fun, Engine, CStrike, Fakemeta, Ham Sandwich and nVault are bundled, and plugins start with an empty list on
+modules Fun, Engine, CStrike, CSX, Fakemeta, Ham Sandwich and nVault are bundled, and plugins start with an empty list on
 a clean installation. If there is a pre-existing AMXX config, it is not
 overwritten. Back it up and temporarily comment out existing plugin entries
 before the first trial, especially plugins using modules or private data.
@@ -94,7 +94,7 @@ Differences from upstream in this port:
 * `cs_set_user_model` with `update_index` looks the model up with
   `MODEL_INDEX`, and Xash resends userinfo by itself.
 
-CSX (statistics) is a separate module and is not ported.
+CSX (statistics) is a separate module, described below.
 
 To test it, compile `cstrike-smoke.sma`, add `cstrike-smoke.amxx` to
 plugins.ini and start an offline server without bots on a hostage map
@@ -182,6 +182,19 @@ simulated engine, compiles for both ARM ABIs and passed on an ARM64 phone
 * `client_disconnected` and `client_remove` come from the game DLL's
   ClientDisconnect. The drop reason text is always empty.
 
+## CSX module
+
+Statistics natives and forwards (`client_death`, `client_damage`,
+`grenade_throw`, `bomb_*`), used by `statsx`, `miscstats` and
+`stats_logging`. Ranks are saved to `addons/amxmodx/data/csstats.dat` unless
+`core.ini` sets `csstats`. As upstream, bots are ignored unless
+`csstats_rankbots 1`.
+
+To test it, add `csx-smoke.amxx` to plugins.ini, join a team, `yb add` a bot
+of the other team, run `amxx_csx_smoke`, throw the grenade it gives you and run
+`amxx_csx_report`. It passes against the real ReGameDLL with a simulated
+engine, together with the three stock statistics plugins.
+
 ## Port design
 
 * `amx.cpp`: 32-bit cells on both ARM ABIs, numeric opcodes, code-relative
@@ -207,12 +220,12 @@ Cxrgamer/nexora (6d55dc2) uses a separate 64-bit-cell ARM64 branch;
 this stage instead retains conventional 32-bit Pawn bytecode. Its
 API-24 NDK build and APK patching method are not reused.
 
-Fun, Engine, Fakemeta, CStrike, Ham Sandwich and nVault are built against the
+Fun, Engine, Fakemeta, CStrike, CSX, Ham Sandwich and nVault are built against the
 matched headers with 32-bit cells, packaged per ABI, and resolved through an
 explicit allowlist. Fun and nVault were confirmed loading on an ARM64 device,
 and Engine, CStrike, Fakemeta and Ham Sandwich passed their smoke tests there.
 See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
-Next: CSX requires pointer-width/edict/private-data verification; ReAPI
+Next: ReAPI
 requires ReGameDLL API checks, not assumptions about ReHLDS.
 SQLite/Regex/Sockets/GeoIP need their own API-level and dependency tests.
 
@@ -238,8 +251,8 @@ using their respective `verify-android.py` scripts. Run:
 The VM test executes actual upstream patched interpreter bytecode on
 x86_64 with a 32-bit cell, including native registration/reregistration,
 relative branch/call/return. The Metamod test uses a dummy startup
-plugin; the attach test uses the actual AMXX core and its six modules and a
-simulated engine (asserts 6 modules, 6 correct).
+plugin; the attach test uses the actual AMXX core and its seven modules and a
+simulated engine (asserts 7 modules, 7 correct).
 It intentionally does not exercise real Android runtime or map lifecycle.
 
 Device acceptance is still required: stage-1 map change on both ABIs;

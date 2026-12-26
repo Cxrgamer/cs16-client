@@ -333,7 +333,7 @@ index 63ad0b0..6a7eb41 100644
  	return 1;
  }
 diff --git a/amxmodx/meta_api.cpp b/amxmodx/meta_api.cpp
-index cec5920..ae0c341 100755
+index cec5920..d6d0e03 100755
 --- a/amxmodx/meta_api.cpp
 +++ b/amxmodx/meta_api.cpp
 @@ -724,7 +724,7 @@ void C_ServerDeactivate()
@@ -415,15 +415,17 @@ index cec5920..ae0c341 100755
  	if (g_auth_time < gpGlobals->time)
  	{
  		g_auth_time = gpGlobals->time + 0.7f;
-@@ -1656,7 +1667,7 @@ static void CS16_InitLayout()
+@@ -1656,8 +1667,8 @@ static void CS16_InitLayout()
      struct Entry { const char *path; const char *contents; };
      const Entry files[] = {
          {"addons/amxmodx/configs/plugins.ini", "; Experimental AMXX 1.10: add trusted .amxx plugins here.\n"},
 -        {"addons/amxmodx/configs/modules.ini", "; Native modules disabled during core validation.\n"},
-+        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, fakemeta, cstrike, hamsandwich, nvault (autoload or uncomment).\n;fun\n;engine\n;fakemeta\n;cstrike\n;hamsandwich\n;nvault\n"},
-         {"addons/amxmodx/configs/core.ini", "; AMXX defaults\n"},
+-        {"addons/amxmodx/configs/core.ini", "; AMXX defaults\n"},
++        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, fakemeta, cstrike, csx, hamsandwich, nvault (autoload or uncomment).\n;fun\n;engine\n;fakemeta\n;cstrike\n;csx\n;hamsandwich\n;nvault\n"},
++        {"addons/amxmodx/configs/core.ini", "; AMXX defaults\ncsstats         addons/amxmodx/data/csstats.dat\n"},
          {"addons/amxmodx/configs/amxx.cfg", "// Experimental AMXX 1.10 core\n"}
      };
+     for (auto &entry : files) {
 @@ -1769,6 +1780,7 @@ C_DLLEXPORT	int	Meta_Attach(PLUG_LOADTIME now, META_FUNCTIONS *pFunctionTable, m
  	{
  		void *address = nullptr;
@@ -453,7 +455,7 @@ index cec5920..ae0c341 100755
  	gFunctionTable_Post.pfnClientUserInfoChanged = C_ClientUserInfoChanged_Post;
  	gFunctionTable_Post.pfnServerActivate = C_ServerActivate_Post;
 diff --git a/amxmodx/modules.cpp b/amxmodx/modules.cpp
-index 940052b..52cd87e 100755
+index 940052b..7a724c8 100755
 --- a/amxmodx/modules.cpp
 +++ b/amxmodx/modules.cpp
 @@ -182,6 +182,19 @@ int load_amxscript_internal(AMX *amx, void **program, const char *filename, char
@@ -476,7 +478,7 @@ index 940052b..52cd87e 100755
  	int err;
  	memset(amx, 0, sizeof(*amx));
  	bool will_be_debugged = false;
-@@ -821,26 +834,23 @@ bool ConvertModuleName(const char *pathString, char *path)
+@@ -821,26 +834,24 @@ bool ConvertModuleName(const char *pathString, char *path)
  
  bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool noFileBail)
  {
@@ -508,6 +510,7 @@ index 940052b..52cd87e 100755
 +    else if (!strcmp(shortname, "cstrike")) name = "cstrike";
 +    else if (!strcmp(shortname, "fakemeta")) name = "fakemeta";
 +    else if (!strcmp(shortname, "hamsandwich")) name = "hamsandwich";
++    else if (!strcmp(shortname, "csx")) name = "csx";
 +    if (!name || !simplify) {
 +        if (!noFileBail) report_error(1, "[AMXX] Android native module unavailable: %s", shortname);
 +        return false;
@@ -520,7 +523,7 @@ index 940052b..52cd87e 100755
  
  	if (noFileBail)
  	{
-@@ -912,12 +922,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
+@@ -912,12 +923,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
  
  	if (module->IsMetamod())
  	{
@@ -2060,6 +2063,144 @@ index d0a7a2e..e67d6c6 100644
  	}
  
  
+diff --git a/modules/cstrike/csx/CMisc.cpp b/modules/cstrike/csx/CMisc.cpp
+index 97f15a0..03464aa 100644
+--- a/modules/cstrike/csx/CMisc.cpp
++++ b/modules/cstrike/csx/CMisc.cpp
+@@ -111,7 +111,8 @@ void CPlayer::PutInServer(){
+ 
+ void CPlayer::Connect(const char* address ){
+ 	bot = IsBot();
+-	strcpy(ip,address);
++	strncpy(ip, address ? address : "", sizeof(ip) - 1);
++	ip[sizeof(ip) - 1] = '\0';
+ 	// Strip the port from the ip
+ 	for (size_t i = 0; i < sizeof(ip); i++)
+ 	{
+diff --git a/modules/cstrike/csx/CMisc.h b/modules/cstrike/csx/CMisc.h
+index 4c6492b..c9b31f4 100644
+--- a/modules/cstrike/csx/CMisc.h
++++ b/modules/cstrike/csx/CMisc.h
+@@ -16,6 +16,13 @@
+ 
+ #include "amxxmodule.h"
+ #include "CRank.h"
++// Android: the metamod SDK used here does not define these.
++#ifndef MAX_WEAPONS
++#define MAX_WEAPONS 32
++#endif
++#define MAX_REG_MSGS 256
++#define LOCALINFO(k) (*g_engfuncs.pfnInfoKeyValue)((*g_engfuncs.pfnGetInfoKeyBuffer)(nullptr), (char *)(k))
++#define SET_LOCALINFO(k, v) (*g_engfuncs.pfnSetKeyValue)((*g_engfuncs.pfnGetInfoKeyBuffer)(nullptr), (char *)(k), (char *)(v))
+ 
+ #define MAX_CWEAPONS		6
+ 
+diff --git a/modules/cstrike/csx/meta_api.cpp b/modules/cstrike/csx/meta_api.cpp
+index ca0ff23..efd5782 100644
+--- a/modules/cstrike/csx/meta_api.cpp
++++ b/modules/cstrike/csx/meta_api.cpp
+@@ -192,7 +192,7 @@ void ServerDeactivate()
+ 		CVAR_SET_FLOAT("csstats_reset", 0.0f);
+ 		g_rank.clear(); // clear before save to file
+ 	}
+-	g_rank.saveRank( MF_BuildPathname("%s",get_localinfo("csstats")) );	
++	g_rank.saveRank( MF_BuildPathname("%s",get_localinfo("csstats", "addons/amxmodx/data/csstats.dat")) );	
+ 
+ 	// clear custom weapons info
+ 	for ( i=MAX_WEAPONS;i<MAX_WEAPONS+MAX_CWEAPONS;i++)
+@@ -343,7 +343,10 @@ void SetModel_Post(edict_t *e, const char *m){
+ 		RETURN_META(MRES_IGNORED);
+ 	}
+ 
+-	if ( e->v.owner && m[7]=='w' && m[8]=='_' ){
++	// Android: only player owners, and never read past a short model name.
++	const int owner = e->v.owner ? ENTINDEX(e->v.owner) : 0;
++
++	if ( owner >= 1 && owner <= gpGlobals->maxClients && m && strlen(m) > 10 && m[7]=='w' && m[8]=='_' ){
+ 		int w_id = 0;
+ 		CPlayer *pPlayer = GET_PLAYER_POINTER(e->v.owner);
+ 		switch(m[9]){
+@@ -368,7 +371,10 @@ void SetModel_Post(edict_t *e, const char *m){
+ }
+ 
+ void EmitSound_Post(edict_t *entity, int channel, const char *sample, /*int*/float volume, float attenuation, int fFlags, int pitch) {
+-	if (sample[0]=='w'&&sample[1]=='e'&&sample[8]=='k'&&sample[9]=='n'&&sample[14]!='d'){
++	const int index = entity ? ENTINDEX(entity) : 0;
++
++	if (index >= 1 && index <= gpGlobals->maxClients && sample && strlen(sample) > 14 &&
++		sample[0]=='w'&&sample[1]=='e'&&sample[8]=='k'&&sample[9]=='n'&&sample[14]!='d'){
+ 		CPlayer*pPlayer = GET_PLAYER_POINTER(entity);
+ 		pPlayer->saveShot(pPlayer->current);
+ 	}
+@@ -417,7 +423,7 @@ int AmxxCheckGame(const char *game)
+ }
+ void OnAmxxAttach(){
+ 	MF_AddNatives(stats_Natives);
+-	const char* path =  get_localinfo("csstats_score");
++	const char* path =  get_localinfo("csstats_score", "");
+ 	if ( path && *path ) 
+ 	{
+ 		char error[128];
+@@ -427,7 +433,7 @@ void OnAmxxAttach(){
+ 	if ( !g_rank.begin() )
+ 	{		
+ 		g_rank.loadRank( MF_BuildPathname("%s",
+-			get_localinfo("csstats") ) );
++			get_localinfo("csstats", "addons/amxmodx/data/csstats.dat") ) );
+ 	}
+ }
+ 
+diff --git a/modules/cstrike/csx/rank.cpp b/modules/cstrike/csx/rank.cpp
+index e721318..621f474 100644
+--- a/modules/cstrike/csx/rank.cpp
++++ b/modules/cstrike/csx/rank.cpp
+@@ -266,8 +266,8 @@ static cell AMX_NATIVE_CALL register_cwpn(AMX *amx, cell *params){ // name,melee
+ 			char* szName = MF_GetAmxString(amx, params[1], 0, &iLen);
+ 			char *szLog = MF_GetAmxString(amx, params[3], 0, &iLen);
+ 
+-			strcpy(weaponData[i].name,szName);
+-			strcpy(weaponData[i].logname,szLog);
++			snprintf(weaponData[i].name, sizeof(weaponData[i].name), "%s", szName);
++			snprintf(weaponData[i].logname, sizeof(weaponData[i].logname), "%s", szLog);
+ 			
+ 			weaponData[i].used = true;
+ 			weaponData[i].melee = params[2] ? true:false;
+diff --git a/modules/cstrike/csx/usermsg.cpp b/modules/cstrike/csx/usermsg.cpp
+index 5cb463b..dbe6c88 100644
+--- a/modules/cstrike/csx/usermsg.cpp
++++ b/modules/cstrike/csx/usermsg.cpp
+@@ -91,10 +91,11 @@ void Client_WeaponList(void* mValue){
+ 	if ( strstr( wpnName,"weapon_") )
+ 	{
+ 		if ( strcmp(wpnName+7,"hegrenade") == 0 )
+-			strcpy(weaponData[iId].name,wpnName+9);
++			snprintf(weaponData[iId].name, sizeof(weaponData[iId].name), "%s", wpnName+9);
+ 		else
+-			strcpy(weaponData[iId].name,wpnName+7);
+-		strcpy(weaponData[iId].logname,weaponData[iId].name);
++			snprintf(weaponData[iId].name, sizeof(weaponData[iId].name), "%s", wpnName+7);
++		snprintf(weaponData[iId].logname, sizeof(weaponData[iId].logname), "%.*s",
++			(int)sizeof(weaponData[iId].logname) - 1, weaponData[iId].name);
+ 	}
+   } 
+ }
+@@ -171,6 +172,7 @@ void Client_CurWeapon(void* mValue){
+   case 1:
+     if (!iState) break; 
+     iId = *(int*)mValue;
++	if (iId < 0 || iId >= MAX_WEAPONS) iState = 0;
+     break;
+   case 2:
+ 	if (!mPlayer || !iState ) break;
+@@ -255,7 +257,7 @@ void Client_TextMsg(void* mValue){
+ 
+ void Client_BarTime(void* mValue){
+ 	int iTime = *(int*)mValue;
+-	if ( !iTime || !mPlayer->IsAlive() ) return;
++	if ( !iTime || !mPlayer || !mPlayer->IsAlive() ) return;
+ 	if ( iTime == 3 ){
+ 		g_Planter = mPlayerIndex;
+ 		g_bombAnnounce = BOMB_PLANTING;
 diff --git a/modules/engine/amxxapi.cpp b/modules/engine/amxxapi.cpp
 index b92e710..1ee69df 100644
 --- a/modules/engine/amxxapi.cpp

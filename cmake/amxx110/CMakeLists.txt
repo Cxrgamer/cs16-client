@@ -102,6 +102,12 @@ add_amxx_module(cstrike "${cs}/CstrikeMain.cpp" "${cs}/CstrikePlayer.cpp" "${cs}
     $<TARGET_OBJECTS:cs16_offsets>)
 target_include_directories(amxx_cstrike PRIVATE "${cs}" "${CMAKE_CURRENT_SOURCE_DIR}/cstrike")
 
+# CSX (statistics) only uses the engine API and user messages.
+set(csx "${port}/modules/cstrike/csx")
+add_amxx_module(csx "${csx}/CMisc.cpp" "${csx}/CRank.cpp" "${csx}/meta_api.cpp"
+    "${csx}/rank.cpp" "${csx}/usermsg.cpp")
+target_include_directories(amxx_csx PRIVATE "${csx}")
+
 set(fm "${port}/modules/fakemeta")
 add_amxx_module(fakemeta "${fm}/fakemeta_amxx.cpp" "${fm}/dllfunc.cpp" "${fm}/engfunc.cpp"
     "${fm}/pdata.cpp" "${fm}/pdata_entities.cpp" "${fm}/pdata_gamerules.cpp" "${fm}/forward.cpp"
