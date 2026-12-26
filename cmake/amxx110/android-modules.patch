@@ -33,11 +33,389 @@ index c670ecc..74988cf 100755
  }
  
  //this ugly function is ultimately something like O(n^4).
+diff --git a/amxmodx/CvarManager.cpp b/amxmodx/CvarManager.cpp
+index 6056abf..5472978 100644
+--- a/amxmodx/CvarManager.cpp
++++ b/amxmodx/CvarManager.cpp
+@@ -15,6 +15,8 @@
+ 
+ CvarManager g_CvarManager;
+ 
++cell cs16_cvar_handle(cvar_t* var);
++
+ void (*Cvar_DirectSet_Actual)(struct cvar_s* var, const char *value) = nullptr;
+ 
+ #if defined(__linux__)
+@@ -127,6 +129,93 @@ void Cvar_DirectSet_RH(IRehldsHook_Cvar_DirectSet *chain, cvar_t *var, const cha
+ }
+ 
+ 
++// Call before adding a hook, bind or bound.
++void CvarManager::Watch(CvarInfo* info)
++{
++	if (info->watched())
++		Check(info);
++	else
++		info->last = info->var->string;
++}
++
++// Same order as the upstream engine hook: bounds, bound variables, hooks.
++void CvarManager::Check(CvarInfo* info)
++{
++	static int depth = 0;
++
++	if (!info->watched() || strcmp(info->var->string, info->last.chars()) == 0)
++		return;
++
++	if (info->bound.hasMin || info->bound.hasMax)
++	{
++		const float value = atof(info->var->string);
++		const bool low = info->bound.hasMin && value < info->bound.minVal;
++		const bool high = info->bound.hasMax && value > info->bound.maxVal;
++
++		if (low || high)
++		{
++			CVAR_SET_FLOAT(info->var->name, low ? info->bound.minVal : info->bound.maxVal);
++
++			if (strcmp(info->var->string, info->last.chars()) == 0)
++				return;
++		}
++	}
++
++	// Hooks that keep changing the value continue on the next frame.
++	if (depth >= 16)
++		return;
++
++	const ke::AString oldValue(info->last.chars());
++	info->last = info->var->string;
++
++	for (size_t i = 0; i < info->binds.length(); ++i)
++	{
++		CvarBind* bind = info->binds[i];
++
++		switch (bind->type)
++		{
++			case CvarBind::CvarType_Int:
++				*bind->varAddress = atoi(info->var->string);
++				break;
++			case CvarBind::CvarType_Float:
++			{
++				float value = atof(info->var->string);
++				*bind->varAddress = amx_ftoc(value);
++				break;
++			}
++			case CvarBind::CvarType_String:
++				set_amxstring_simple(bind->varAddress, info->var->string, bind->varLength);
++				break;
++		}
++	}
++
++	++depth;
++
++	for (size_t i = 0; i < info->hooks.length(); ++i)
++	{
++		CvarHook* hook = info->hooks[i];
++
++		if (hook->forward->state == AutoForward::FSTATE_OK)
++			executeForwards(hook->forward->id, cs16_cvar_handle(info->var), oldValue.chars(), info->var->string);
++	}
++
++	--depth;
++}
++
++void CvarManager::Check(cvar_t* var)
++{
++	CvarInfo* info = nullptr;
++
++	if (var && CacheLookup(var->name, &info))
++		Check(info);
++}
++
++void CvarManager::CheckAll()
++{
++	for (CvarsList::iterator iter = m_Cvars.begin(); iter != m_Cvars.end(); iter++)
++		Check(*iter);
++}
++
+ CvarManager::CvarManager() : m_AmxmodxCvars(0), m_HookDetour(nullptr), m_ReHookEnabled(false)
+ {
+ }
+@@ -354,8 +443,6 @@ bool CvarManager::CacheLookup(const char* name, CvarInfo** info)
+ 
+ AutoForward* CvarManager::HookCvarChange(cvar_t* var, AMX* amx, cell param, const char** callback)
+ {
+-	LogError(amx, AMX_ERR_NATIVE, "Cvar hooks are unavailable on Android in stage 2");
+-	return nullptr;
+ 	CvarInfo* info = nullptr;
+ 
+ 	// A cvar is guaranteed to be in cache if pointer is got from
+@@ -385,8 +472,7 @@ AutoForward* CvarManager::HookCvarChange(cvar_t* var, AMX* amx, cell param, cons
+ 		return nullptr;
+ 	}
+ 
+-	// Hook is disabled on map change.
+-	EnableHook();
++	Watch(info);
+ 
+ 	AutoForward* forward = new AutoForward(forwardId, *callback);
+ 	info->hooks.append(new CvarHook(g_plugins.findPlugin(amx)->getId(), forward));
+@@ -396,8 +482,6 @@ AutoForward* CvarManager::HookCvarChange(cvar_t* var, AMX* amx, cell param, cons
+ 
+ bool CvarManager::BindCvar(CvarInfo* info, CvarBind::CvarType type, AMX* amx, cell varofs, size_t varlen)
+ {
+-	LogError(amx, AMX_ERR_NATIVE, "Cvar binding is unavailable on Android in stage 2");
+-	return false;
+ 	if (varofs > amx->hlw) // If variable address is not inside global area, we can't bind it.
+ 	{
+ 		LogError(amx, AMX_ERR_NATIVE, "Cvars can only be bound to global variables");
+@@ -424,6 +508,7 @@ bool CvarManager::BindCvar(CvarInfo* info, CvarBind::CvarType type, AMX* amx, ce
+ 
+ 	CvarBind* bind = new CvarBind(pluginId, type, get_amxaddr(amx, varofs), varlen);
+ 
++	Watch(info);
+ 	info->binds.append(bind);
+ 
+ 	// Update right away variable with current cvar value.
+@@ -440,14 +525,14 @@ bool CvarManager::BindCvar(CvarInfo* info, CvarBind::CvarType type, AMX* amx, ce
+ 			break;
+ 	}
+ 
+-	// Hook is disabled on map change.
+-	EnableHook();
+-
+ 	return true;
+ }
+ 
+ void CvarManager::SetCvarMin(CvarInfo* info, bool set, float value, int pluginId)
+ {
++	if (set)
++		Watch(info);
++
+ 	info->bound.hasMin = set;
+ 	info->bound.minPluginId = pluginId;
+ 
+@@ -466,11 +551,15 @@ void CvarManager::SetCvarMin(CvarInfo* info, bool set, float value, int pluginId
+ 
+ 		// Update if needed.
+ 		CVAR_SET_FLOAT(info->var->name, value);
++		Check(info);
+ 	}
+ }
+ 
+ void CvarManager::SetCvarMax(CvarInfo* info, bool set, float value, int pluginId)
+ {
++	if (set)
++		Watch(info);
++
+ 	info->bound.hasMax = set;
+ 	info->bound.maxPluginId = pluginId;
+ 
+@@ -489,6 +578,7 @@ void CvarManager::SetCvarMax(CvarInfo* info, bool set, float value, int pluginId
+ 
+ 		// Update if needed.
+ 		CVAR_SET_FLOAT(info->var->name, value);
++		Check(info);
+ 	}
+ }
+ 
+diff --git a/amxmodx/CvarManager.h b/amxmodx/CvarManager.h
+index dabc0aa..79f2b4b 100644
+--- a/amxmodx/CvarManager.h
++++ b/amxmodx/CvarManager.h
+@@ -110,6 +110,7 @@ struct CvarInfo : public ke::InlineListNode<CvarInfo>
+ 		plugin(""), pluginId(-1), bound(), amxmodx(false) {};
+ 
+ 	cvar_t*      var;
++	ke::AString  last;   // Android: value seen by the change check
+ 	ke::AString  name;
+ 	ke::AString  defaultval;
+ 	ke::AString  description;
+@@ -123,6 +124,11 @@ struct CvarInfo : public ke::InlineListNode<CvarInfo>
+ 
+ 	bool         amxmodx;
+ 
++	bool watched() const
++	{
++		return !binds.empty() || !hooks.empty() || bound.hasMin || bound.hasMax;
++	}
++
+ 	static inline bool matches(const char *name, const CvarInfo* info)
+ 	{
+ 		return strcmp(name, info->var->name) == 0;
+@@ -139,6 +145,12 @@ class CvarManager
+ 		CvarManager();
+ 		~CvarManager();
+ 
++		// Android: cvar changes are detected instead of hooking the engine.
++		void     Watch(CvarInfo* info);
++		void     Check(CvarInfo* info);
++		void     Check(cvar_t* var);
++		void     CheckAll();
++
+ 	public:
+ 
+ 		void      CreateCvarHook();
+diff --git a/amxmodx/amxmodx.cpp b/amxmodx/amxmodx.cpp
+index ef087e2..e1404bb 100755
+--- a/amxmodx/amxmodx.cpp
++++ b/amxmodx/amxmodx.cpp
+@@ -2786,6 +2786,7 @@ static cell AMX_NATIVE_CALL get_user_time(AMX *amx, cell *params) /* 1 param */
+ static cell AMX_NATIVE_CALL server_exec(AMX *amx, cell *params)
+ {
+ 	SERVER_EXECUTE();
++	g_CvarManager.CheckAll();
+ 	return 1;
+ }
+ 
+diff --git a/amxmodx/cvars.cpp b/amxmodx/cvars.cpp
+index 63ad0b0..6a7eb41 100644
+--- a/amxmodx/cvars.cpp
++++ b/amxmodx/cvars.cpp
+@@ -15,6 +15,12 @@ static CS16Handles<AutoForward> hook_handles;
+ #include "nongpl_matches.h"
+ 
+ char CVarTempBuffer[64];
++
++// Android: plugins see handles, never cvar pointers.
++cell cs16_cvar_handle(cvar_t* var)
++{
++	return cvar_handles.add(var);
++}
+ const char *invis_cvar_list[5] ={ "amxmodx_version", "amxmodx_modules", "amx_debug", "amx_mldebug", "amx_client_languages" };
+ 
+ // create_cvar(const name[], const default_value[], flags = 0, const description[] = "", bool:has_min = false, Float:min_val = 0.0, bool:has_max = false, Float:max_val = 0.0)
+@@ -245,6 +251,7 @@ static cell AMX_NATIVE_CALL set_cvar_float(AMX *amx, cell *params)
+ 	{
+ 		ke::SafeSprintf(CVarTempBuffer, sizeof(CVarTempBuffer), "%f", amx_ctof(params[2]));
+ 		CVAR_DIRECTSET(info->var, &CVarTempBuffer[0]);
++		g_CvarManager.Check(info->var);
+ 	}
+ 
+ 	return 1;
+@@ -263,6 +270,7 @@ static cell AMX_NATIVE_CALL set_cvar_num(AMX *amx, cell *params)
+ 	{
+ 		ke::SafeSprintf(CVarTempBuffer, sizeof(CVarTempBuffer), "%d", value);
+ 		CVAR_DIRECTSET(info->var, &CVarTempBuffer[0]);
++		g_CvarManager.Check(info->var);
+ 	}
+ 
+ 	return 1;
+@@ -279,6 +287,7 @@ static cell AMX_NATIVE_CALL set_cvar_string(AMX *amx, cell *params)
+ 	if (info)
+ 	{
+ 		CVAR_DIRECTSET(info->var, get_amxstring(amx, params[2], 1, length));
++		g_CvarManager.Check(info->var);
+ 	}
+ 
+ 	return 1;
+@@ -449,6 +458,7 @@ static cell AMX_NATIVE_CALL set_pcvar_float(AMX *amx, cell *params)
+ 
+ 	ke::SafeSprintf(CVarTempBuffer, sizeof(CVarTempBuffer), "%f", amx_ctof(params[2]));
+ 	CVAR_DIRECTSET(ptr, &CVarTempBuffer[0]);
++	g_CvarManager.Check(ptr);
+ 
+ 	return 1;
+ }
+@@ -465,6 +475,7 @@ static cell AMX_NATIVE_CALL set_pcvar_num(AMX *amx, cell *params)
+ 
+ 	ke::SafeSprintf(CVarTempBuffer, sizeof(CVarTempBuffer), "%d", params[2]);
+ 	CVAR_DIRECTSET(ptr, &CVarTempBuffer[0]);
++	g_CvarManager.Check(ptr);
+ 
+ 	return 1;
+ }
+@@ -482,6 +493,7 @@ static cell AMX_NATIVE_CALL set_pcvar_string(AMX *amx, cell *params)
+ 	int len;
+ 
+ 	CVAR_DIRECTSET(ptr, get_amxstring(amx, params[2], 0, len));
++	g_CvarManager.Check(ptr);
+ 
+ 	return 1;
+ }
 diff --git a/amxmodx/meta_api.cpp b/amxmodx/meta_api.cpp
-index cec5920..97d365a 100755
+index cec5920..ae0c341 100755
 --- a/amxmodx/meta_api.cpp
 +++ b/amxmodx/meta_api.cpp
-@@ -1656,7 +1656,7 @@ static void CS16_InitLayout()
+@@ -724,7 +724,7 @@ void C_ServerDeactivate()
+ 			// deprecated
+ 			executeForwards(FF_ClientDisconnect, static_cast<cell>(pPlayer->index));
+ 
+-			if (g_isDropClientHookAvailable && !pPlayer->disconnecting)
++			if (!pPlayer->disconnecting)
+ 			{
+ 				executeForwards(FF_ClientDisconnected, static_cast<cell>(pPlayer->index), FALSE, prepareCharArray(const_cast<char*>(""), 0), 0);
+ 			}
+@@ -737,7 +737,7 @@ void C_ServerDeactivate()
+ 			pPlayer->Disconnect();
+ 			--g_players_num;
+ 
+-			if (!wasDisconnecting && g_isDropClientHookAvailable)
++			if (!wasDisconnecting)
+ 			{
+ 				executeForwards(FF_ClientRemove, static_cast<cell>(pPlayer->index), FALSE, const_cast<char*>(""));
+ 			}
+@@ -934,19 +934,23 @@ BOOL C_ClientConnect(edict_t *pEntity, const char *pszName, const char *pszAddre
+ 	RETURN_META_VALUE(MRES_IGNORED, TRUE);
+ }
+ 
++// Android: index to report in client_remove once the game DLL is done.
++static cell g_removedClient = 0;
++
+ void C_ClientDisconnect(edict_t *pEntity)
+ {
+ 	CPlayer *pPlayer = GET_PLAYER_POINTER(pEntity);
++	g_removedClient = 0;
+ 
+ 	if (pPlayer->initialized)
+ 	{
++		g_removedClient = pPlayer->index;
++
++		// The engine is dropping the client (the reason text is not available here).
++		executeForwards(FF_ClientDisconnected, static_cast<cell>(pPlayer->index), TRUE, prepareCharArray(const_cast<char*>(""), 0), 0);
++
+ 		// deprecated
+ 		executeForwards(FF_ClientDisconnect, static_cast<cell>(pPlayer->index));
+-
+-		if (g_isDropClientHookAvailable && !pPlayer->disconnecting)
+-		{
+-			executeForwards(FF_ClientDisconnected, static_cast<cell>(pPlayer->index), FALSE, prepareCharArray(const_cast<char*>(""), 0), 0);
+-		}
+ 	}
+ 
+ 	if (pPlayer->ingame)
+@@ -954,13 +958,18 @@ void C_ClientDisconnect(edict_t *pEntity)
+ 		--g_players_num;
+ 	}
+ 
+-	auto wasDisconnecting = pPlayer->disconnecting;
+-
+ 	pPlayer->Disconnect();
+ 
+-	if (!wasDisconnecting && g_isDropClientHookAvailable)
++	RETURN_META(MRES_IGNORED);
++}
++
++void C_ClientDisconnect_Post(edict_t *pEntity)
++{
++	if (g_removedClient)
+ 	{
+-		executeForwards(FF_ClientRemove, static_cast<cell>(pPlayer->index), FALSE, const_cast<char*>(""));
++		const cell index = g_removedClient;
++		g_removedClient = 0;
++		executeForwards(FF_ClientRemove, index, TRUE, const_cast<char*>(""));
+ 	}
+ 
+ 	RETURN_META(MRES_IGNORED);
+@@ -1260,6 +1269,8 @@ void C_ClientCommand(edict_t *pEntity)
+ 
+ void C_StartFrame_Post(void)
+ {
++	g_CvarManager.CheckAll();
++
+ 	if (g_auth_time < gpGlobals->time)
+ 	{
+ 		g_auth_time = gpGlobals->time + 0.7f;
+@@ -1656,7 +1667,7 @@ static void CS16_InitLayout()
      struct Entry { const char *path; const char *contents; };
      const Entry files[] = {
          {"addons/amxmodx/configs/plugins.ini", "; Experimental AMXX 1.10: add trusted .amxx plugins here.\n"},
@@ -46,11 +424,59 @@ index cec5920..97d365a 100755
          {"addons/amxmodx/configs/core.ini", "; AMXX defaults\n"},
          {"addons/amxmodx/configs/amxx.cfg", "// Experimental AMXX 1.10 core\n"}
      };
+@@ -1769,6 +1780,7 @@ C_DLLEXPORT	int	Meta_Attach(PLUG_LOADTIME now, META_FUNCTIONS *pFunctionTable, m
+ 	{
+ 		void *address = nullptr;
+ 
++		// Android has no SV_DropClient hook; C_ClientDisconnect fires the forwards.
+ 		if (false)
+ 		{
+ 			const char* raw = CommonConfig->GetKeyValue("EngineType");
+@@ -1789,11 +1801,6 @@ C_DLLEXPORT	int	Meta_Attach(PLUG_LOADTIME now, META_FUNCTIONS *pFunctionTable, m
+ 			DropClientDetour = DETOUR_CREATE_STATIC_FIXED(SV_DropClient, address);
+ 			g_isDropClientHookAvailable = true;
+ 		}
+-		else
+-		{
+-			auto reason = RehldsApi ? "update ReHLDS" : "check your gamedata files";
+-			AMXXLOG_Log("client_disconnected and client_remove forwards have been disabled - %s.", reason);
+-		}
+ 	}
+ 
+ 	g_CvarManager.CreateCvarHook();
+@@ -1902,6 +1909,7 @@ C_DLLEXPORT	int	GetEntityAPI2_Post(DLL_FUNCTIONS *pFunctionTable, int *interface
+ {
+ 	memset(&gFunctionTable_Post, 0, sizeof(DLL_FUNCTIONS));
+ 
++	gFunctionTable_Post.pfnClientDisconnect = C_ClientDisconnect_Post;
+ 	gFunctionTable_Post.pfnClientPutInServer = C_ClientPutInServer_Post;
+ 	gFunctionTable_Post.pfnClientUserInfoChanged = C_ClientUserInfoChanged_Post;
+ 	gFunctionTable_Post.pfnServerActivate = C_ServerActivate_Post;
 diff --git a/amxmodx/modules.cpp b/amxmodx/modules.cpp
-index 940052b..1782ae9 100755
+index 940052b..52cd87e 100755
 --- a/amxmodx/modules.cpp
 +++ b/amxmodx/modules.cpp
-@@ -821,26 +821,23 @@ bool ConvertModuleName(const char *pathString, char *path)
+@@ -182,6 +182,19 @@ int load_amxscript_internal(AMX *amx, void **program, const char *filename, char
+ 		return (amx->error = AMX_ERR_FORMAT);
+ 	}
+ 
++	// Android: extra stack/heap room, used by style 1 natives to hold the
++	// caller's arrays while the handler works on them.
++	{
++		const size_t headroom = 8192 * sizeof(cell);
++		char *grown = new char[bufSize + headroom];
++		memcpy(grown, *program, bufSize);
++		memset(grown + bufSize, 0, headroom);
++		delete[] static_cast<char *>(*program);
++		*program = grown;
++		hdr = (AMX_HEADER*)grown;
++		hdr->stp += headroom;
++	}
++
+ 	int err;
+ 	memset(amx, 0, sizeof(*amx));
+ 	bool will_be_debugged = false;
+@@ -821,26 +834,23 @@ bool ConvertModuleName(const char *pathString, char *path)
  
  bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool noFileBail)
  {
@@ -94,7 +520,7 @@ index 940052b..1782ae9 100755
  
  	if (noFileBail)
  	{
-@@ -912,12 +909,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
+@@ -912,12 +922,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
  
  	if (module->IsMetamod())
  	{
@@ -111,6 +537,173 @@ index 940052b..1782ae9 100755
  	}
  
  	bool retVal = module->attachModule();
+diff --git a/amxmodx/natives.cpp b/amxmodx/natives.cpp
+index 768851b..e64440b 100755
+--- a/amxmodx/natives.cpp
++++ b/amxmodx/natives.cpp
+@@ -15,6 +15,9 @@
+ #include "format.h"
+ #include <utility>
+ #include <array>
++#include <vector>
++#include <algorithm>
++#include <string.h>
+ 
+ #if defined(__linux__) || defined(__APPLE__)
+ #if defined(__linux__)
+@@ -40,6 +43,25 @@ AMX *g_pCaller = NULL;
+ cell g_Params[CALLFUNC_MAXPARAMS + 1];
+ int g_CurError = AMX_ERR_NONE;
+ 
++// Android style 1: the handler gets the caller's values as they are. Arrays and
++// references work after param_convert(), which copies them into a block
++// reserved in the handler's plugin and writes its changes back afterwards.
++struct Style1Call
++{
++	struct Copy
++	{
++		cell *slot;                  // converted parameter in the handler
++		cell address;                // value written there
++		cell *caller, *block;
++		std::vector<cell> before;
++	};
++	cell reserve, *block;
++	int capacity, used, numParams;
++	cell callerHea, callerStk;
++	std::vector<Copy> copies;
++};
++static Style1Call *g_pStyle1 = NULL;
++
+ int amxx_DynaCallback(int idx, AMX *amx, cell *params)
+ {
+ 	if (idx < 0 || idx >= (int)g_RegNatives.length())
+@@ -88,6 +110,9 @@ int amxx_DynaCallback(int idx, AMX *amx, cell *params)
+ 
+ 	int err = 0;
+ 	cell ret = 0;
++	Style1Call *pSaveStyle1 = g_pStyle1;
++	Style1Call style1 = {};
++	g_pStyle1 = pNative->style == 1 ? &style1 : NULL;
+ 	if (pNative->style == 0)
+ 	{
+ 		amx_Push(pNative->amx, numParams);
+@@ -97,11 +122,14 @@ int amxx_DynaCallback(int idx, AMX *amx, cell *params)
+ 			g_Params[i] = params[i];
+ 		}
+ 	} else if (pNative->style == 1) {
+-		/**
+-		 * use dJeyL's system .. very clever!
+-		 * NOTE: clever, but doesn't work at all since the JIT does bounds checking
+-		 * this should REALLY be deprecated
+-		 */
++		// Read the caller's limits first: it may be the handler's own plugin.
++		style1.numParams = numParams;
++		style1.callerHea = amx->hea;
++		style1.callerStk = amx->stk;
++		const int space = static_cast<int>((pNative->amx->stk - pNative->amx->hea) / sizeof(cell));
++		style1.capacity = std::max(0, std::min(space / 2, 4096));
++		if (style1.capacity && amx_Allot(pNative->amx, style1.capacity, &style1.reserve, &style1.block) != AMX_ERR_NONE)
++			style1.capacity = 0;
+ 		for (int i=numParams; i>=1; i--)
+ 		{
+ 			amx_Push(pNative->amx, params[i]);
+@@ -136,6 +164,19 @@ int amxx_DynaCallback(int idx, AMX *amx, cell *params)
+ 		pDebugger->EndExec();
+ 	}
+ 
++	// Only what the handler changed goes back to the caller.
++	for (const Style1Call::Copy &copy : style1.copies)
++	{
++		for (size_t i = 0; i < copy.before.size(); i++)
++		{
++			if (copy.block[i] != copy.before[i])
++				copy.caller[i] = copy.block[i];
++		}
++	}
++	if (style1.capacity)
++		amx_Release(pNative->amx, style1.reserve);
++	g_pStyle1 = pSaveStyle1;
++
+ 	/* Restore everything */
+ 	g_pCurNative = pSaveNative;
+ 	g_CurError = saveError;
+@@ -409,20 +450,60 @@ static cell AMX_NATIVE_CALL param_convert(AMX *amx, cell *params)
+ 		LogError(amx, AMX_ERR_NATIVE, "Not currently in a dynamic native");
+ 		return 0;
+ 	}
+-	if (g_pCurNative->style != 1)
++	if (g_pCurNative->style != 1 || !g_pStyle1)
+ 	{
+ 		LogError(amx, AMX_ERR_NATIVE, "Wrong style of dynamic native");
+ 		return 0;
+ 	}
+-	cell p = params[1];
++	Style1Call &call = *g_pStyle1;
++	const cell num = params[1];
++	if (num < 1 || num > call.numParams)
++	{
++		LogError(amx, AMX_ERR_NATIVE, "Invalid parameter number %d", num);
++		return 0;
++	}
+ 
+-	AMX *caller = g_pCaller;
++	cell *slot = get_amxaddr(amx, amx->frm + (num + 2) * sizeof(cell));
++	const cell source = *slot;
++	for (const Style1Call::Copy &copy : call.copies)
++	{
++		if (copy.slot == slot && copy.address == source)
++			return 1;
++	}
++
++	cell end;
++	if (source >= 0 && source < call.callerHea)
++		end = call.callerHea;
++	else if (source >= call.callerStk && source < g_pCaller->stp)
++		end = g_pCaller->stp;
++	else
++	{
++		LogError(amx, AMX_ERR_NATIVE, "Parameter %d is not an array or reference", num);
++		return 0;
++	}
+ 
+-	unsigned char *data =amx->base+(int)((AMX_HEADER *)amx->base)->dat;
+-	unsigned char *realdata = caller->base+(int)((AMX_HEADER *)caller->base)->dat;
++	// The size of the caller's array is unknown: take up to half of what is
++	// left (at least 64 cells), so that later parameters still fit.
++	const int left = call.capacity - call.used - 1;
++	const int count = std::min({static_cast<int>((end - source) / sizeof(cell)),
++		left, 1024, std::max(64, left / 2)});
++	if (count <= 0)
++	{
++		LogError(amx, AMX_ERR_NATIVE, "No room to convert parameter %d", num);
++		return 0;
++	}
+ 
+-	LogError(amx, AMX_ERR_NATIVE, "Dynamic native style 1 is not supported");
+-	return 0;
++	Style1Call::Copy copy;
++	copy.slot = slot;
++	copy.address = call.reserve + call.used * sizeof(cell);
++	copy.caller = get_amxaddr(g_pCaller, source);
++	copy.block = call.block + call.used;
++	copy.before.assign(copy.caller, copy.caller + count);
++	memcpy(copy.block, copy.caller, count * sizeof(cell));
++	copy.block[count] = 0;
++	call.used += count + 1;
++	call.copies.push_back(copy);
++	*slot = copy.address;
+ 
+ 	return 1;
+ }
+@@ -449,7 +530,7 @@ static constexpr auto native_thunks = MakeThunks(std::make_index_sequence<512>{}
+ //register_native(const name[], const handler[])
+ static cell AMX_NATIVE_CALL register_native(AMX *amx, cell *params)
+ {
+-	if (params[3] != 0) { LogError(amx, AMX_ERR_NATIVE, "Only dynamic native style 0 is supported"); return 0; }
++	if (params[3] != 0 && params[3] != 1) { LogError(amx, AMX_ERR_NATIVE, "Unknown dynamic native style"); return 0; }
+ 	if (g_RegNatives.length() >= native_thunks.size()) {
+ 		LogError(amx, AMX_ERR_NATIVE, "Dynamic native capacity exceeded");
+ 		return 0;
 diff --git a/modules/cstrike/cstrike/CstrikeDatas.h b/modules/cstrike/cstrike/CstrikeDatas.h
 index 81a0297..7942577 100644
 --- a/modules/cstrike/cstrike/CstrikeDatas.h

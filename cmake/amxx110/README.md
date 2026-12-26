@@ -28,7 +28,7 @@ Then create a local server (e.g. `map de_dust2`), and run:
     amxx plugins
 
 Expect AMX Mod X 1.10.0-android-stage2 under Metamod-FWGS 5:13. Native
-modules Fun, Engine, CStrike and nVault are bundled (other native modules are disabled), and plugins start with an empty list on
+modules Fun, Engine, CStrike, Fakemeta, Ham Sandwich and nVault are bundled, and plugins start with an empty list on
 a clean installation. If there is a pre-existing AMXX config, it is not
 overwritten. Back it up and temporarily comment out existing plugin entries
 before the first trial, especially plugins using modules or private data.
@@ -161,8 +161,26 @@ Plugins see the same natives, with these differences:
 To test it, compile `ham-smoke.sma`, add `ham-smoke.amxx` to plugins.ini, join
 a team and run `amxx_ham_smoke`, attack with the knife and run
 `amxx_ham_report` (it kills you). It passes against the real ReGameDLL with a
-simulated engine and compiles for both ARM ABIs; it has not run on a device
-yet. Hooks for the game's own CZ bots (`specialbot`) are untested.
+simulated engine, compiles for both ARM ABIs and passed on an ARM64 phone
+(2026-12-26). Hooks for the game's own CZ bots (`specialbot`) are untested.
+
+## Core features used by most mods
+
+`core2-smoke.sma` checks these (console: `amxx_core_smoke`, then `yb add`,
+`yb kick`, `amxx_core_report`).
+
+* `register_native` style 1 and `param_convert`. The arrays and strings of the
+  caller are copied into the handler's heap and only the cells the handler
+  changed are written back. The size of the caller's array is unknown, so each
+  parameter gets up to half of the remaining room (at most 1024 cells). Every
+  plugin gets 8192 extra stack/heap cells (32 KB) for this.
+* `hook_cvar_change`, `bind_pcvar_*` and cvar bounds. Xash has no hook for
+  cvar writes, so values are compared once per frame, and right after AMXX cvar
+  natives and `server_exec`. A console change is seen on the next frame, a value
+  changed and restored within one frame is not seen, and bounds correct the
+  value after the change instead of blocking it.
+* `client_disconnected` and `client_remove` come from the game DLL's
+  ClientDisconnect. The drop reason text is always empty.
 
 ## Port design
 
@@ -171,14 +189,13 @@ yet. Hooks for the game's own CZ bots (`specialbot`) are untested.
   JIT/ASM32 and direct pointer opcodes are not used.
 * `CForward.cpp` / `amxmodx.cpp`: full-width C++ forward arguments,
   keeping Pawn numbers and floats 32-bit.
-* `natives.cpp`: bounded table of 512 compiled C++ native thunks (style 0),
+* `natives.cpp`: bounded table of 512 compiled C++ native thunks (styles 0 and 1),
   avoiding x86 codegen and writable/executable runtime trampolines.
 * `file.cpp` / `cvars.cpp`: typed opaque handles. Raw pointers via
   ArrayGetStringHandle, GameConfGetAddress or debug trace natives are
   intentionally unavailable. Files use the system filesystem only; GoldSrc
-  IFileSystem is not cast to Xash's incompatible VFS. Cvar hook/bind and
-  client_disconnected/client_remove internals are disabled pending Xash-specific
-  hooks. Do not treat this as a complete AMXX 1.10 compatibility port.
+  IFileSystem is not cast to Xash's incompatible VFS. Do not treat this as a
+  complete AMXX 1.10 compatibility port.
 * Existing ReGameDLL `29594522d2426af66cf18f9e5a0f4b3aee21bd95` and
   YaPB `ba0859654e4e5b35b07873f61373858a4bd28909` pins are unchanged.
 
@@ -193,8 +210,8 @@ API-24 NDK build and APK patching method are not reused.
 Fun, Engine, Fakemeta, CStrike, Ham Sandwich and nVault are built against the
 matched headers with 32-bit cells, packaged per ABI, and resolved through an
 explicit allowlist. Fun and nVault were confirmed loading on an ARM64 device,
-and Engine, CStrike and Fakemeta passed their smoke tests there; Ham Sandwich
-has not run on a device yet. See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
+and Engine, CStrike, Fakemeta and Ham Sandwich passed their smoke tests there.
+See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
 Next: CSX requires pointer-width/edict/private-data verification; ReAPI
 requires ReGameDLL API checks, not assumptions about ReHLDS.
 SQLite/Regex/Sockets/GeoIP need their own API-level and dependency tests.
