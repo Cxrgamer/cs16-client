@@ -18,6 +18,10 @@ file(COPY "${upstream}/amxmodx" "${upstream}/public" "${upstream}/third_party" D
 file(COPY "${upstream}/modules/fun" "${upstream}/modules/nvault"
     "${upstream}/modules/engine" "${upstream}/modules/cstrike" "${upstream}/modules/fakemeta"
     "${upstream}/modules/hamsandwich" DESTINATION "${port}/modules")
+# Optional modules. The GeoIP database is runtime data and is not copied.
+file(COPY "${upstream}/modules/json" "${upstream}/modules/sockets" "${upstream}/modules/geoip"
+    "${upstream}/modules/sqlite" "${upstream}/modules/regex" DESTINATION "${port}/modules"
+    PATTERN "*.mmdb" EXCLUDE PATTERN "*.a" EXCLUDE PATTERN "*.lib" EXCLUDE)
 execute_process(COMMAND "${GIT_EXECUTABLE}" init -q WORKING_DIRECTORY "${port}" RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "Cannot stage AMXX")
@@ -107,6 +111,57 @@ set(csx "${port}/modules/cstrike/csx")
 add_amxx_module(csx "${csx}/CMisc.cpp" "${csx}/CRank.cpp" "${csx}/meta_api.cpp"
     "${csx}/rank.cpp" "${csx}/usermsg.cpp")
 target_include_directories(amxx_csx PRIVATE "${csx}")
+
+# Optional modules: JSON, sockets, GeoIP, SQLite and regular expressions.
+set(json "${port}/modules/json")
+add_amxx_module(json "${json}/JsonMngr.cpp" "${json}/JsonNatives.cpp"
+    "${port}/third_party/parson/parson.c")
+target_include_directories(amxx_json PRIVATE "${port}/third_party/parson")
+
+add_amxx_module(sockets "${port}/modules/sockets/sockets.cpp")
+
+set(geoip "${port}/modules/geoip")
+set(mmdb "${port}/third_party/libmaxminddb")
+add_amxx_module(geoip "${geoip}/geoip_main.cpp" "${geoip}/geoip_natives.cpp" "${geoip}/geoip_util.cpp"
+    "${mmdb}/data-pool.c" "${mmdb}/maxminddb.c")
+target_include_directories(amxx_geoip PRIVATE "${mmdb}")
+target_compile_definitions(amxx_geoip PRIVATE PACKAGE_VERSION="1.2.0")
+
+set(sqlite "${port}/modules/sqlite")
+add_amxx_module(sqlite "${sqlite}/basic_sql.cpp" "${sqlite}/handles.cpp" "${sqlite}/module.cpp"
+    "${sqlite}/threading.cpp" "${sqlite}/oldcompat_sql.cpp"
+    "${sqlite}/thread/BaseWorker.cpp" "${sqlite}/thread/ThreadWorker.cpp" "${sqlite}/thread/PosixThreads.cpp"
+    "${sqlite}/sqlitepp/SqliteQuery.cpp" "${sqlite}/sqlitepp/SqliteResultSet.cpp"
+    "${sqlite}/sqlitepp/SqliteDatabase.cpp" "${sqlite}/sqlitepp/SqliteDriver.cpp"
+    "${port}/third_party/sqlite/sqlite3.c")
+target_include_directories(amxx_sqlite PRIVATE "${sqlite}/sqlitepp" "${sqlite}/thread" "${port}/third_party/sqlite")
+# No loadable extensions: a database must never be able to load a library.
+target_compile_definitions(amxx_sqlite PRIVATE SM_DEFAULT_THREADER SQLITE_OMIT_LOAD_EXTENSION=1)
+
+# Upstream links a prebuilt x86 PCRE; build PCRE 8.45 from the pinned submodule.
+set(pcre "${CMAKE_CURRENT_SOURCE_DIR}/../../3rdparty/pcre1")
+set(pcre_gen "${CMAKE_CURRENT_BINARY_DIR}/pcre")
+set(PCRE_MAJOR 8)
+set(PCRE_MINOR 45)
+set(PCRE_PRERELEASE "")
+set(PCRE_DATE 2021-06-15)
+configure_file("${pcre}/pcre.h.in" "${pcre_gen}/pcre.h" @ONLY)
+configure_file("${pcre}/pcre_chartables.c.dist" "${pcre_gen}/pcre_chartables.c" COPYONLY)
+set(pcre_sources "${pcre_gen}/pcre_chartables.c")
+foreach(part byte_order compile config dfa_exec exec fullinfo get globals jit_compile maketables
+        newline ord2utf8 refcount string_utils study tables ucd valid_utf8 version xclass)
+    list(APPEND pcre_sources "${pcre}/pcre_${part}.c")
+endforeach()
+add_library(cs16_pcre STATIC ${pcre_sources})
+set_target_properties(cs16_pcre PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(cs16_pcre PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/regex" "${pcre_gen}" "${pcre}")
+target_compile_definitions(cs16_pcre PRIVATE HAVE_CONFIG_H)
+target_compile_options(cs16_pcre PRIVATE -fvisibility=hidden)
+
+set(regex "${port}/modules/regex")
+add_amxx_module(regex "${regex}/module.cpp" "${regex}/CRegEx.cpp" "${regex}/utils.cpp")
+target_compile_definitions(amxx_regex PRIVATE PCRE_STATIC)
+target_link_libraries(amxx_regex PRIVATE cs16_pcre)
 
 set(fm "${port}/modules/fakemeta")
 add_amxx_module(fakemeta "${fm}/fakemeta_amxx.cpp" "${fm}/dllfunc.cpp" "${fm}/engfunc.cpp"

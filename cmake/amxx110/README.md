@@ -43,7 +43,7 @@ The core creates missing directories and empty/comment-only configs in
 the actual Metamod game directory:
 
 * `cstrike/addons/amxmodx/configs/plugins.ini` — Pawn scripts only.
-* `cstrike/addons/amxmodx/configs/modules.ini` — native modules: uncomment `fun`, `engine`, `cstrike` and `nvault` for explicit startup loading (plugins that include them also load them automatically).
+* `cstrike/addons/amxmodx/configs/modules.ini` — native modules: uncomment the modules you need (`fun`, `engine`, `fakemeta`, `cstrike`, `csx`, `hamsandwich`, `nvault`, `json`, `sockets`, `geoip`, `sqlite`, `regex`) for explicit startup loading. An existing file is never overwritten, so add new lines by hand (plugins that include them also load them automatically).
 * `cstrike/addons/amxmodx/plugins/` — compiled 32-bit-cell `.amxx` files.
 * `cstrike/addons/amxmodx/logs/` — plugin logs.
 
@@ -195,6 +195,29 @@ of the other team, run `amxx_csx_smoke`, throw the grenade it gives you and run
 `amxx_csx_report`. It passes against the real ReGameDLL with a simulated
 engine, together with the three stock statistics plugins.
 
+## JSON, sockets, GeoIP, SQLite and Regex modules
+
+* **sqlite**: add `sqlite` to modules.ini. `sqlx.inc` asks for `mysql` by
+  default, which is not ported, so without that line SQL plugins do not load.
+  Databases are stored in `addons/amxmodx/data/sqlite3/`. Threaded queries work.
+* **regex**: PCRE 8.45 (submodule `3rdparty/pcre1`), UTF-8 enabled, match frames
+  on the heap because the game thread's stack is small.
+* **geoip**: the database is not shipped. Copy MaxMind's `GeoLite2-Country.mmdb`
+  (or `-City`) to `addons/amxmodx/data/`; without it lookups return nothing.
+* **sockets**: natives only accept sockets opened by `socket_open`, which now
+  returns -1 when a blocking connection fails. A blocking connect or receive
+  freezes the game while it waits, as on a PC server.
+* **json**: same behaviour as upstream.
+
+To test them, put the five names in modules.ini, add `optional-smoke.amxx` to
+plugins.ini and run `amxx_opt_smoke` with a map loaded; 3 seconds later it prints
+`checks=N failures=0`. Against the real ReGameDLL with a simulated engine it
+passes with 40 checks, including a UDP echo and MaxMind's test database; on a
+phone without those two, the extra checks are skipped.
+
+Not ported: **mysql** (needs the MySQL client library) and **orpheu** (third
+party, patches x86 code).
+
 ## Port design
 
 * `amx.cpp`: 32-bit cells on both ARM ABIs, numeric opcodes, code-relative
@@ -220,14 +243,14 @@ Cxrgamer/nexora (6d55dc2) uses a separate 64-bit-cell ARM64 branch;
 this stage instead retains conventional 32-bit Pawn bytecode. Its
 API-24 NDK build and APK patching method are not reused.
 
-Fun, Engine, Fakemeta, CStrike, CSX, Ham Sandwich and nVault are built against the
+All twelve modules are built against the
 matched headers with 32-bit cells, packaged per ABI, and resolved through an
 explicit allowlist. Fun and nVault were confirmed loading on an ARM64 device,
 and Engine, CStrike, Fakemeta and Ham Sandwich passed their smoke tests there.
 See [CLAUDE-HANDOFF.md](CLAUDE-HANDOFF.md).
 Next: ReAPI
 requires ReGameDLL API checks, not assumptions about ReHLDS.
-SQLite/Regex/Sockets/GeoIP need their own API-level and dependency tests.
+CSX, JSON, Sockets, GeoIP, SQLite and Regex still need their device tests.
 
 YaPB's normal `-dll @yapb` route remains unchanged. Its optional
 AMXX module is restricted to desktop i386 by YaPB's CMake; it is not
@@ -251,8 +274,8 @@ using their respective `verify-android.py` scripts. Run:
 The VM test executes actual upstream patched interpreter bytecode on
 x86_64 with a 32-bit cell, including native registration/reregistration,
 relative branch/call/return. The Metamod test uses a dummy startup
-plugin; the attach test uses the actual AMXX core and its seven modules and a
-simulated engine (asserts 7 modules, 7 correct).
+plugin; the attach test uses the actual AMXX core and its twelve modules and a
+simulated engine (asserts 12 modules, 12 correct).
 It intentionally does not exercise real Android runtime or map lifecycle.
 
 Device acceptance is still required: stage-1 map change on both ABIs;

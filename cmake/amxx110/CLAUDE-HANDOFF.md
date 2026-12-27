@@ -1,6 +1,6 @@
 # Continuación de AMXX 1.10 en CS16 Android — 23/12/2026
 
-## Estado al 26/12/2026 (leer primero; lo de abajo es el plan original)
+## Estado al 27/12/2026 (leer primero; lo de abajo es el plan original)
 
 - Fun y nVault: cargan en el teléfono (ARM64). Engine: su prueba pasó completa en el teléfono.
 - CStrike: portado y su prueba pasó en el teléfono (failures=0).
@@ -8,7 +8,8 @@
 - Ham Sandwich: portado (ver README.md, sección "Ham Sandwich module"). `ham-smoke.sma` pasa contra el ReGameDLL real con motor simulado y compila para ARM64 y ARMv7. Su prueba pasó en el teléfono (failures=0). Los hooks de bots CZ (specialbot) no se probaron.
 - Núcleo: `register_native` estilo 1, `hook_cvar_change`/`bind_pcvar_*` y `client_disconnected`/`client_remove` portados (README.md, "Core features used by most mods"). `core2-smoke.sma` pasa contra el ReGameDLL real; falta probarlo en el teléfono.
 - CSX: portado (README.md, "CSX module"). `csx-smoke.sma` pasa contra el ReGameDLL real junto con statsx, miscstats y stats_logging; falta probarlo en el teléfono.
-- El usuario pidió terminar el port completo: siguen sqlite, regex, sockets, geoip y json.
+- JSON, sockets, GeoIP, SQLite y regex: portados (README.md, sección propia). `optional-smoke.sma` pasa (40 comprobaciones, 0 fallos) contra el ReGameDLL real y compila para ARM64 y ARMv7; falta probarlo en el teléfono.
+- Fuera del port: mysql (necesita la librería cliente de MySQL) y orpheu (de terceros, parchea código x86).
 
 ## Base y restricciones
 

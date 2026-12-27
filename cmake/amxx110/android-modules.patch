@@ -333,7 +333,7 @@ index 63ad0b0..6a7eb41 100644
  	return 1;
  }
 diff --git a/amxmodx/meta_api.cpp b/amxmodx/meta_api.cpp
-index cec5920..d6d0e03 100755
+index cec5920..3493857 100755
 --- a/amxmodx/meta_api.cpp
 +++ b/amxmodx/meta_api.cpp
 @@ -724,7 +724,7 @@ void C_ServerDeactivate()
@@ -421,7 +421,7 @@ index cec5920..d6d0e03 100755
          {"addons/amxmodx/configs/plugins.ini", "; Experimental AMXX 1.10: add trusted .amxx plugins here.\n"},
 -        {"addons/amxmodx/configs/modules.ini", "; Native modules disabled during core validation.\n"},
 -        {"addons/amxmodx/configs/core.ini", "; AMXX defaults\n"},
-+        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, fakemeta, cstrike, csx, hamsandwich, nvault (autoload or uncomment).\n;fun\n;engine\n;fakemeta\n;cstrike\n;csx\n;hamsandwich\n;nvault\n"},
++        {"addons/amxmodx/configs/modules.ini", "; Android native modules: fun, engine, fakemeta, cstrike, csx, hamsandwich, nvault, json, sockets, geoip, sqlite, regex (autoload or uncomment).\n;fun\n;engine\n;fakemeta\n;cstrike\n;csx\n;hamsandwich\n;nvault\n;json\n;sockets\n;geoip\n;sqlite\n;regex\n"},
 +        {"addons/amxmodx/configs/core.ini", "; AMXX defaults\ncsstats         addons/amxmodx/data/csstats.dat\n"},
          {"addons/amxmodx/configs/amxx.cfg", "// Experimental AMXX 1.10 core\n"}
      };
@@ -455,7 +455,7 @@ index cec5920..d6d0e03 100755
  	gFunctionTable_Post.pfnClientUserInfoChanged = C_ClientUserInfoChanged_Post;
  	gFunctionTable_Post.pfnServerActivate = C_ServerActivate_Post;
 diff --git a/amxmodx/modules.cpp b/amxmodx/modules.cpp
-index 940052b..7a724c8 100755
+index 940052b..713c5ef 100755
 --- a/amxmodx/modules.cpp
 +++ b/amxmodx/modules.cpp
 @@ -182,6 +182,19 @@ int load_amxscript_internal(AMX *amx, void **program, const char *filename, char
@@ -478,7 +478,7 @@ index 940052b..7a724c8 100755
  	int err;
  	memset(amx, 0, sizeof(*amx));
  	bool will_be_debugged = false;
-@@ -821,26 +834,24 @@ bool ConvertModuleName(const char *pathString, char *path)
+@@ -821,26 +834,29 @@ bool ConvertModuleName(const char *pathString, char *path)
  
  bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool noFileBail)
  {
@@ -511,6 +511,11 @@ index 940052b..7a724c8 100755
 +    else if (!strcmp(shortname, "fakemeta")) name = "fakemeta";
 +    else if (!strcmp(shortname, "hamsandwich")) name = "hamsandwich";
 +    else if (!strcmp(shortname, "csx")) name = "csx";
++    else if (!strcmp(shortname, "json")) name = "json";
++    else if (!strcmp(shortname, "sockets")) name = "sockets";
++    else if (!strcmp(shortname, "geoip")) name = "geoip";
++    else if (!strcmp(shortname, "sqlite")) name = "sqlite";
++    else if (!strcmp(shortname, "regex")) name = "regex";
 +    if (!name || !simplify) {
 +        if (!noFileBail) report_error(1, "[AMXX] Android native module unavailable: %s", shortname);
 +        return false;
@@ -523,7 +528,7 @@ index 940052b..7a724c8 100755
  
  	if (noFileBail)
  	{
-@@ -912,12 +923,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
+@@ -912,12 +928,10 @@ bool LoadModule(const char *shortname, PLUG_LOADTIME now, bool simplify, bool no
  
  	if (module->IsMetamod())
  	{
@@ -3630,6 +3635,255 @@ index 2df866a..6904427 100644
  
  	if (FNullEnt(pEntity))
  	{
+diff --git a/modules/geoip/geoip_main.cpp b/modules/geoip/geoip_main.cpp
+index 46273bd..3770960 100644
+--- a/modules/geoip/geoip_main.cpp
++++ b/modules/geoip/geoip_main.cpp
+@@ -203,18 +203,15 @@ bool loadDatabase()
+ 		"Country" // Is the default shipped database with AMXX.
+ 	};
+ 
+-	const auto modName = MF_GetModname();
+ 	const auto dataDir = MF_GetLocalInfo("amxx_datadir", "addons/amxmodx/data");
+ 
+-	char file[260];
++	char file[512];
+ 	auto status = -1;
+ 
+ 	for (auto& database : databases)
+ 	{
+-		// MF_BuildPathname not used because backslash
+-		// makes CreateFileMapping failing under windows.
+-
+-		ke::SafeSprintf(file, sizeof file, "%s/%s/GeoLite2-%s.mmdb", modName, dataDir, database);
++		// Android: the game directory is not relative to the working directory.
++		ke::SafeSprintf(file, sizeof file, "%s", MF_BuildPathname("%s/GeoLite2-%s.mmdb", dataDir, database));
+ 
+ 		status = MMDB_open(file, MMDB_MODE_MMAP, &HandleDB);
+ 
+diff --git a/modules/geoip/geoip_util.cpp b/modules/geoip/geoip_util.cpp
+index 794eb4c..687515c 100644
+--- a/modules/geoip/geoip_util.cpp
++++ b/modules/geoip/geoip_util.cpp
+@@ -263,7 +263,8 @@ const char *getLang(int playerIndex)
+ 		}
+ 		else
+ 		{
+-			value = ENTITY_KEYVALUE(MF_GetPlayerEdict(playerIndex), "lang");
++			value = (*g_engfuncs.pfnInfoKeyValue)((*g_engfuncs.pfnGetInfoKeyBuffer)(MF_GetPlayerEdict(playerIndex)),
++				const_cast<char *>("lang"));
+ 		}
+ 
+ 		if (value && *value)
+diff --git a/modules/sockets/sockets.cpp b/modules/sockets/sockets.cpp
+index 16b26b0..cdde868 100644
+--- a/modules/sockets/sockets.cpp
++++ b/modules/sockets/sockets.cpp
+@@ -33,6 +33,7 @@
+ 	#include <netinet/in.h>
+ 	#include <sys/socket.h>
+ 	#include <sys/types.h>
++	#include <sys/select.h>
+ 	#include <arpa/inet.h>
+ 	#include <unistd.h>
+ 	#include <errno.h>
+@@ -47,6 +48,18 @@
+ static char *g_send2_buffer = nullptr;
+ static int g_send2_buffer_length = 0;
+ 
++// CS16 Android: only descriptors opened by this module may be used. A plugin
++// passing -1 (failed socket_open) to select() aborts the process on bionic, and
++// closing an arbitrary number could close one of the engine's descriptors.
++static bool g_owned[FD_SETSIZE];
++
++static bool IsOwned(int fd)
++{
++	return fd >= 0 && fd < FD_SETSIZE && g_owned[fd];
++}
++
++static const int SOCKET_MAX_LENGTH = 1 << 20;
++
+ 
+ bool setnonblocking(int sockfd)
+ {
+@@ -153,6 +166,8 @@ static cell AMX_NATIVE_CALL socket_open(AMX *amx, cell *params)
+ 			{
+ 				if(*error == 0)
+ 					*error = libc_errors ? errno : SOCK_ERROR_CREATE_SOCKET;
++
++				close(sockfd);
+ 			}
+ 		}
+ 		else
+@@ -165,8 +180,17 @@ static cell AMX_NATIVE_CALL socket_open(AMX *amx, cell *params)
+ 	
+ 	freeaddrinfo(server_info);
+ 
+-	if(sockfd == -1 || server == nullptr)
++	if(sockfd == -1 || server == nullptr || (connect_status != 0 && !connect_inprogress))
++		return -1;
++
++	if(sockfd >= FD_SETSIZE)
++	{
++		close(sockfd);
++		*error = libc_errors ? EMFILE : SOCK_ERROR_CREATE_SOCKET;
+ 		return -1;
++	}
++
++	g_owned[sockfd] = true;
+ 
+ 	return sockfd;
+ }
+@@ -174,6 +198,11 @@ static cell AMX_NATIVE_CALL socket_open(AMX *amx, cell *params)
+ // native socket_close(_socket);
+ static cell AMX_NATIVE_CALL socket_close(AMX *amx, cell *params)
+ {
++	if(!IsOwned(params[1]))
++		return 0;
++
++	g_owned[params[1]] = false;
++
+ 	return (close(params[1]) == -1) ? 0 : 1;
+ }
+ 
+@@ -183,6 +212,12 @@ static cell AMX_NATIVE_CALL socket_recv(AMX *amx, cell *params)
+ 	int sockfd = params[1];
+ 	int length = params[3];
+ 
++	if(!IsOwned(sockfd) || length < 1)
++		return -1;
++
++	if(length > SOCKET_MAX_LENGTH)
++		length = SOCKET_MAX_LENGTH;
++
+ 	char *recv_buffer = new char[length];
+ 
+ 	if(recv_buffer == nullptr)
+@@ -228,7 +263,10 @@ static cell AMX_NATIVE_CALL socket_send(AMX *amx, cell *params)
+ 	
+ 	char *data = MF_GetAmxString(amx, params[2], 0, &length);
+ 
+-	return send(sockfd, data, length, 0);
++	if(!IsOwned(sockfd))
++		return -1;
++
++	return send(sockfd, data, length, MSG_NOSIGNAL);
+ }
+ 
+ // native socket_send2(_socket, _data[], _length);
+@@ -237,6 +275,9 @@ static cell AMX_NATIVE_CALL socket_send2(AMX *amx, cell *params)
+ 	int sockfd = params[1];
+ 	int length = params[3];
+ 	
++	if(!IsOwned(sockfd) || length < 0 || length > SOCKET_MAX_LENGTH)
++		return -1;
++
+ 	if(length > g_send2_buffer_length)
+ 	{
+ 		delete[] g_send2_buffer;
+@@ -258,7 +299,7 @@ static cell AMX_NATIVE_CALL socket_send2(AMX *amx, cell *params)
+ 	while(length--)
+ 		*buffer++ = (char)*data++;
+ 
+-	return send(sockfd, g_send2_buffer, params[3], 0);
++	return send(sockfd, g_send2_buffer, params[3], MSG_NOSIGNAL);
+ }
+ 
+ // native socket_change(_socket, _timeout = 100000);
+@@ -271,6 +312,9 @@ static cell AMX_NATIVE_CALL socket_change(AMX *amx, cell *params)
+ 	tv.tv_sec = 0;
+ 	tv.tv_usec = timeout;
+ 
++	if(!IsOwned(sockfd))
++		return 0;
++
+ 	fd_set readfds;
+ 	FD_ZERO(&readfds);
+ 	FD_SET(sockfd, &readfds);
+@@ -294,6 +338,9 @@ static cell AMX_NATIVE_CALL socket_is_writable(AMX *amx, cell *params)
+ 	tv.tv_sec = 0;
+ 	tv.tv_usec = timeout;
+ 
++	if(!IsOwned(sockfd))
++		return 0;
++
+ 	fd_set writefds;
+ 	FD_ZERO(&writefds);
+ 	FD_SET(sockfd, &writefds);
+@@ -345,4 +392,15 @@ void OnAmxxDetach()
+ #endif
+ 
+ 	delete[] g_send2_buffer;
++	g_send2_buffer = nullptr;
++	g_send2_buffer_length = 0;
++
++	for(int fd = 0; fd < FD_SETSIZE; fd++)
++	{
++		if(g_owned[fd])
++		{
++			g_owned[fd] = false;
++			close(fd);
++		}
++	}
+ }
+diff --git a/modules/sqlite/handles.cpp b/modules/sqlite/handles.cpp
+index b0dd5df..6e4802d 100644
+--- a/modules/sqlite/handles.cpp
++++ b/modules/sqlite/handles.cpp
+@@ -100,7 +100,7 @@ void FreeAllHandles(HandleType type)
+ 		q = g_Handles[i];
+ 		if (q && !q->isfree && q->type == type)
+ 		{
+-			FreeHandle((unsigned int)i);
++			FreeHandle((unsigned int)i + 1);
+ 		}
+ 	}
+ }
+@@ -112,7 +112,7 @@ void FreeHandleTable()
+ 	{
+ 		q = g_Handles[i];
+ 		if (q && !q->isfree)
+-			FreeHandle((unsigned int)i);
++			FreeHandle((unsigned int)i + 1);
+ 	}
+ 	g_Handles.clear();
+ 	while (!g_FreeHandles.empty())
+diff --git a/modules/sqlite/module.cpp b/modules/sqlite/module.cpp
+index 7ae9d81..f6e9a56 100644
+--- a/modules/sqlite/module.cpp
++++ b/modules/sqlite/module.cpp
+@@ -14,6 +14,7 @@
+ #include "amxxmodule.h"
+ #include "sqlite_header.h"
+ #include "sqlheaders.h"
++#include <sys/stat.h>
+ 
+ static int g_ident = 0;
+ 
+diff --git a/modules/sqlite/threading.cpp b/modules/sqlite/threading.cpp
+index 74a4146..d323e0d 100644
+--- a/modules/sqlite/threading.cpp
++++ b/modules/sqlite/threading.cpp
+@@ -92,7 +92,7 @@ static cell AMX_NATIVE_CALL SQL_ThreadQuery(AMX *amx, cell *params)
+ 	kmThread->SetInfo(cn->db);
+ 	kmThread->SetForward(fwd);
+ 	kmThread->SetQuery(MF_GetAmxString(amx, params[3], 1, &len));
+-	kmThread->SetCellData(MF_GetAmxAddr(amx, params[4]), (ucell)params[5]);
++	kmThread->SetCellData(MF_GetAmxAddr(amx, params[4]), params[5] > 0 ? (ucell)params[5] : 0);
+ 
+ 	g_pWorker->MakeThread(kmThread);
+ 
+@@ -127,9 +127,9 @@ void MysqlThread::SetCellData(cell data[], ucell len)
+ 		m_data = new cell[len];
+ 		m_maxdatalen = len;
+ 	}
++	m_datalen = len;
+ 	if (len)
+ 	{
+-		m_datalen = len;
+ 		memcpy(m_data, data, len*sizeof(cell));
+ 	}
+ }
 diff --git a/public/resdk/cstrike/regamedll_api.h b/public/resdk/cstrike/regamedll_api.h
 index e92845b..92c7d95 100644
 --- a/public/resdk/cstrike/regamedll_api.h

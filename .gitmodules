@@ -16,3 +16,6 @@
 [submodule "3rdparty/amxmodx"]
 	path = 3rdparty/amxmodx
 	url = https://github.com/alliedmodders/amxmodx.git
+[submodule "3rdparty/pcre1"]
+	path = 3rdparty/pcre1
+	url = https://github.com/PCRE2Project/pcre1
